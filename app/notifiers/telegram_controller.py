@@ -13,7 +13,7 @@ class TelegramController:
                 ["📊 الحالة", "💰 الرصيد", "📂 الصفقات"],
                 ["📈 الربح/الخسارة", "🧾 تقرير", "📅 اليوم"],
                 ["🤖 تفعيل التلقائي", "⛔ إيقاف التلقائي"],
-                ["🧯 Recovery", "🚀 Attack"],
+                ["0.01", "0.02"],
                 ["🎚️ تعديل SL$", "⚙️ المخاطرة"],
                 ["🛡️ حماية ON", "🛡️ حماية OFF"],
                 ["🧠 الاستراتيجيات"],
@@ -150,9 +150,9 @@ class TelegramController:
             return await update.message.reply_text("ابعث قيمة SL بالدولار لكل 0.01 لوت.\nمثال: 2")
         if txt == '🎚️ تعديل RR':
             return await update.message.reply_text("ℹ️ RR ثابت دائمًا على 1:3")
-        if txt == '🧯 Recovery':
+        if txt in {'0.01', '🧯 Recovery'}:
             return await self.cmd_recovery_preset(update, context)
-        if txt == '🚀 Attack':
+        if txt in {'0.02', '🚀 Attack'}:
             return await self.cmd_attack_preset(update, context)
         if txt == '🥇 Gold Focus':
             return await self.cmd_gold_preset(update, context)
