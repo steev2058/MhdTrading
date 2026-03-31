@@ -14,9 +14,7 @@ class TelegramController:
                 ["📈 الربح/الخسارة", "🧾 تقرير", "📅 اليوم"],
                 ["🤖 تفعيل التلقائي", "⛔ إيقاف التلقائي"],
                 ["0.01", "0.02"],
-                ["🎚️ تعديل SL$", "⚙️ المخاطرة"],
-                ["🛡️ حماية ON", "🛡️ حماية OFF"],
-                ["🧠 الاستراتيجيات"],
+                ["🎚️ تعديل SL$", "⚙️ المخاطرة", "🧠 الاستراتيجيات"],
                 ["🥇 XAUUSD", "💱 FX MAJORS", "🪙 CREBTO+OAIL"],
                 ["🧩 X X X X"],
                 ["🧭 الرموز", "ℹ️ المساعدة"],
@@ -162,12 +160,8 @@ class TelegramController:
         if txt == '🔥 الوضع الهجومي':
             context.args = ['aggressive']
             return await self.cmd_set_mode(update, context)
-        if txt in {'🛡️ حماية مشددة ON', '🛡️ حماية ON'}:
-            context.args = ['on']
-            return await self.cmd_strict_point_value(update, context)
-        if txt in {'🛡️ حماية مشددة OFF', '🛡️ حماية OFF'}:
-            context.args = ['off']
-            return await self.cmd_strict_point_value(update, context)
+        if txt in {'🛡️ حماية مشددة ON', '🛡️ حماية ON', '🛡️ حماية مشددة OFF', '🛡️ حماية OFF'}:
+            return await update.message.reply_text("ℹ️ مستوى الحماية مضبوط تلقائيًا على وضع آمن أعلى من الوسط")
         if txt == '🧠 الاستراتيجيات':
             return await self.cmd_strategies(update, context)
         if txt == '✅ تفعيل ICT':

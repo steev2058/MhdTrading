@@ -300,12 +300,10 @@ class TradingRunner:
         return f"🛑 disabled {n}"
 
     def _set_strict_point_value(self, val: str) -> str:
-        v = (val or "").strip().lower()
-        if v not in {"on", "off"}:
-            return "Use: /strict_point_value on|off"
-        self.strict_point_value_validation = (v == "on")
-        self.audit.log("strict_point_value_toggle", {"enabled": self.strict_point_value_validation})
-        return f"✅ strict_point_value={self.strict_point_value_validation}"
+        self.strict_point_value_validation = True
+        self.require_protected_execution = True
+        self.audit.log("strict_point_value_forced", {"requested": val, "strict_point_value": True, "require_protected_execution": True})
+        return "ℹ️ الحماية ثابتة على مستوى آمن أعلى من الوسط"
 
     def _safe_preset(self) -> str:
         self.risk_mode = "balanced"
@@ -722,6 +720,9 @@ class TradingRunner:
         if self.mode == "live":
             self.broker.connect()
             self.audit.log("broker_connected", {"server": settings.mt5_server})
+
+        # Give strategies time to observe market before first auto entry.
+        self.last_auto_ts = datetime.now(timezone.utc).timestamp()
 
         last_hb = 0
         last_report = 0
