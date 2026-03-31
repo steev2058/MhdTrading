@@ -62,7 +62,7 @@ class TelegramController:
             "• /enable smc_ict\n"
             "• /disable scalper\n"
             "• /symbols\n"
-            "• /set_symbols XAUUSDs,XAGUSDs,USDCADs,GBPUSDs,USDJPYs,AUDJPYs,AUDUSDs,BTCUSDs,ETHUSDs\n"
+            "• /set_symbols XAUUSD.m,XAGUSD.m,USDCAD.m,GBPUSD.m,USDJPY.m,AUDJPY.m,AUDUSD.m,BTCUSD.m,ETHUSD.m\n"
             "• زر 🥇 X AUUSD: ذهب + فضة مقابل الدولار\n"
             "• زر 💱 FX MAJORS: EURUSD + AUDUSD + EURGBP + USDJPY\n"
             "• زر 🪙 CREBTO+OAIL: BTCUSD + ETHUSD + BRENT (نفط مقابل الدولار)\n\n"
@@ -118,10 +118,10 @@ class TelegramController:
             context.args = ['CONFIRM']
             return await self.cmd_close_all(update, context)
         if txt == '🟢 شراء ذهب 0.01':
-            context.args = ['XAUUSDs', '0.01']
+            context.args = ['XAUUSD.m', '0.01']
             return await self.cmd_buy(update, context)
         if txt == '🔴 بيع ذهب 0.01':
-            context.args = ['XAUUSDs', '0.01']
+            context.args = ['XAUUSD.m', '0.01']
             return await self.cmd_sell(update, context)
         if txt == '🤖 تشغيل تلقائي':
             return await self.cmd_auto_on(update, context)
@@ -181,13 +181,13 @@ class TelegramController:
         if txt == '🧭 الرموز':
             return await self.cmd_symbols(update, context)
         if txt in {'🥇 X AUUSD', '⚒️ X USD'}:
-            context.args = ['XAUUSDs,XAGUSDs']
+            context.args = ['XAUUSD.m,XAGUSD.m']
             return await self.cmd_set_symbols(update, context)
         if txt in {'🪙 CREBTO+OAIL', '🪙 CREBTO'}:
-            context.args = ['BTCUSDs,ETHUSDs,BRENTs']
+            context.args = ['BTCUSD.m,ETHUSD.m,BRENT.m']
             return await self.cmd_set_symbols(update, context)
         if txt in {'💱 FX MAJORS', '💱 Currency differences', '💱 FX Majors'}:
-            context.args = ['EURUSDs,AUDUSDs,EURGBPs,USDJPYs']
+            context.args = ['EURUSD.m,AUDUSD.m,EURGBP.m,USDJPY.m']
             return await self.cmd_set_symbols(update, context)
 
     async def cmd_status(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -379,7 +379,7 @@ class TelegramController:
         if not self._is_allowed(update):
             return await self._reject(update)
         if len(context.args) < 1:
-            return await update.message.reply_text("Use: /set_symbols XAUUSDs,XAGUSDs,USDCADs,GBPUSDs,USDJPYs,AUDJPYs,AUDUSDs,BTCUSDs,ETHUSDs")
+            return await update.message.reply_text("Use: /set_symbols XAUUSD.m,XAGUSD.m,USDCAD.m,GBPUSD.m,USDJPY.m,AUDJPY.m,AUDUSD.m,BTCUSD.m,ETHUSD.m")
         csv_symbols = " ".join(context.args).replace(" ", "")
         await update.message.reply_text(self.callbacks["set_symbols"](csv_symbols))
 

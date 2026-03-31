@@ -334,14 +334,14 @@ class TradingRunner:
         self.risk_mode = "balanced"
         self.strict_point_value_validation = True
         self.require_protected_execution = True
-        self.watch_symbols = ["XAUUSDs", "XAGUSDs"]
+        self.watch_symbols = ["XAUUSD.m", "XAGUSD.m"]
         self.audit.log("safe_preset", {
             "risk_mode": self.risk_mode,
             "strict_point_value_validation": self.strict_point_value_validation,
             "require_protected_execution": self.require_protected_execution,
             "watch_symbols": self.watch_symbols,
         })
-        return "🛡️ Safe preset applied: balanced | strict ON | protected ON | symbols=XAUUSDs,XAGUSDs"
+        return "🛡️ Safe preset applied: balanced | strict ON | protected ON | symbols=XAUUSD.m,XAGUSD.m"
 
     def _recovery_preset(self) -> str:
         self.risk_mode = "conservative"
@@ -369,7 +369,7 @@ class TradingRunner:
         return "🚀 Attack preset applied: aggressive | strict OFF | scalper ON"
 
     def _gold_preset(self) -> str:
-        self.watch_symbols = ["XAUUSDs"]
+        self.watch_symbols = ["XAUUSD.m"]
         self.risk_mode = "conservative"
         self.strict_point_value_validation = True
         self.require_protected_execution = True
@@ -390,7 +390,7 @@ class TradingRunner:
             "rr_ratio": self.risk.rr_ratio,
             "strategy_enabled": self.strategy_enabled,
         })
-        return "🥇 Gold preset applied: XAUUSDs | conservative | SL$2 | RR 1:1.5 | strict ON | scalper/news OFF"
+        return "🥇 Gold preset applied: XAUUSD.m | conservative | SL$2 | RR 1:1.5 | strict ON | scalper/news OFF"
 
     def _pause(self):
         self.paused = True
