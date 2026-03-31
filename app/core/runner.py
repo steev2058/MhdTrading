@@ -97,7 +97,7 @@ class TradingRunner:
             settings.min_lot_size if settings.min_lot_size else settings.min_allowed_lot,
             settings.max_lot_size if settings.max_lot_size else settings.max_allowed_lot,
             settings.usd_stop_per_0_01_lot,
-            settings.rr_ratio,
+            3.0,
         )
         self.broker = MT5Adapter(
             settings.mt5_login,
@@ -238,15 +238,9 @@ class TradingRunner:
         return f"✅ risk mode set to {m}"
 
     def _set_rr(self, rr_value: str) -> str:
-        try:
-            rr = float(rr_value)
-        except Exception:
-            return "Use: /set_rr 1.0"
-        if rr <= 0 or rr > 5:
-            return "RR out of range (0 < RR <= 5)"
-        self.risk.rr_ratio = rr
-        self.audit.log("set_rr", {"rr_ratio": rr})
-        return f"✅ RR set to 1:{rr:g}"
+        self.risk.rr_ratio = 3.0
+        self.audit.log("set_rr_blocked", {"requested": rr_value, "forced_rr_ratio": 3.0})
+        return "ℹ️ RR ثابت دائمًا على 1:3"
 
     def _set_slusd(self, usd_value: str) -> str:
         try:
@@ -357,7 +351,7 @@ class TradingRunner:
         self.strict_point_value_validation = True
         self.require_protected_execution = True
         self.risk.usd_stop_per_0_01_lot = 2.0
-        self.risk.rr_ratio = 1.5
+        self.risk.rr_ratio = 3.0
 
         # Gold-focused strategy mix
         wanted_on = {"smc_ict", "london_ny_session", "sr_fvg", "ict_signal", "scalper"}
@@ -373,7 +367,7 @@ class TradingRunner:
             "rr_ratio": self.risk.rr_ratio,
             "strategy_enabled": self.strategy_enabled,
         })
-        return "🥇 Gold preset applied: XAUUSD.m | conservative | SL$2 | RR 1:1.5 | strict ON | scalper ON"
+        return "🥇 Gold preset applied: XAUUSD.m | conservative | SL$2 | RR 1:3 | strict ON | scalper ON"
 
     def _pause(self):
         self.paused = True

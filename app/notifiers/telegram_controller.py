@@ -14,7 +14,7 @@ class TelegramController:
                 ["📈 الربح/الخسارة", "🧾 تقرير", "📅 اليوم"],
                 ["🤖 تفعيل التلقائي", "⛔ إيقاف التلقائي"],
                 ["🧯 Recovery", "🚀 Attack"],
-                ["🎚️ تعديل SL$", "🎚️ تعديل RR", "⚙️ المخاطرة"],
+                ["🎚️ تعديل SL$", "⚙️ المخاطرة"],
                 ["🛡️ حماية ON", "🛡️ حماية OFF"],
                 ["🧠 الاستراتيجيات"],
                 ["🥇 XAUUSD", "💱 FX MAJORS", "🪙 CREBTO+OAIL"],
@@ -54,7 +54,7 @@ class TelegramController:
             "• /risk\n"
             "• /set_mode conservative|balanced|aggressive\n"
             "• /set_slusd 2.0   (SL$ per 0.01 lot)\n"
-            "• /set_rr 1.0\n"
+            "• RR ثابت دائمًا 1:3\n"
             "• /strict_point_value on|off\n"
             "• /recovery_preset  • /attack_preset  • /gold_preset\n"
             "• /close_all CONFIRM\n\n"
@@ -83,7 +83,7 @@ class TelegramController:
         txt = (update.message.text or '').strip()
 
         awaiting = context.user_data.get("awaiting_value")
-        if txt in {"🎚️ تعديل SL$", "🎚️ تعديل RR", "ℹ️ المساعدة", "📊 الحالة"}:
+        if txt in {"🎚️ تعديل SL$", "ℹ️ المساعدة", "📊 الحالة"}:
             context.user_data.pop("awaiting_value", None)
         elif awaiting in {"slusd", "rr"}:
             try:
@@ -149,8 +149,7 @@ class TelegramController:
             context.user_data["awaiting_value"] = "slusd"
             return await update.message.reply_text("ابعث قيمة SL بالدولار لكل 0.01 لوت.\nمثال: 2")
         if txt == '🎚️ تعديل RR':
-            context.user_data["awaiting_value"] = "rr"
-            return await update.message.reply_text("ابعث قيمة RR.\nمثال: 1 أو 1.5")
+            return await update.message.reply_text("ℹ️ RR ثابت دائمًا على 1:3")
         if txt == '🧯 Recovery':
             return await self.cmd_recovery_preset(update, context)
         if txt == '🚀 Attack':
