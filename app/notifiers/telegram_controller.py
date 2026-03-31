@@ -17,7 +17,7 @@ class TelegramController:
                 ["🎚️ تعديل SL$", "🎚️ تعديل RR", "⚙️ المخاطرة"],
                 ["🛡️ حماية ON", "🛡️ حماية OFF"],
                 ["🧠 الاستراتيجيات"],
-                ["🥇 X AUUSD", "💱 FX MAJORS", "🪙 CREBTO+OAIL"],
+                ["🥇 XAUUSD", "💱 FX MAJORS", "🪙 CREBTO+OAIL"],
                 ["🧩 X X X X"],
                 ["🧭 الرموز", "ℹ️ المساعدة"],
             ],
@@ -64,7 +64,7 @@ class TelegramController:
             "• /disable scalper\n"
             "• /symbols\n"
             "• /set_symbols XAUUSD.m,XAGUSD.m,USDCAD.m,GBPUSD.m,USDJPY.m,AUDJPY.m,AUDUSD.m,BTCUSD.m,ETHUSD.m\n"
-            "• زر 🥇 X AUUSD: ذهب + فضة مقابل الدولار\n"
+            "• زر 🥇 XAUUSD: ذهب + فضة مقابل الدولار\n"
             "• زر 💱 FX MAJORS: EURUSD + AUDUSD + EURGBP + USDJPY\n"
             "• زر 🪙 CREBTO+OAIL: BTCUSD + ETHUSD + BRENT (نفط مقابل الدولار)\n"
             "• زر 🧩 X X X X: كل الرموز المضافة (ذهب + نفط + كريبتو + فوركس)\n\n"
@@ -182,7 +182,7 @@ class TelegramController:
             return await self.cmd_disable(update, context)
         if txt == '🧭 الرموز':
             return await self.cmd_symbols(update, context)
-        if txt in {'🥇 X AUUSD', '⚒️ X USD'}:
+        if txt in {'🥇 XAUUSD', '🥇 X AUUSD', '⚒️ X USD'}:
             context.args = ['XAUUSD.m,XAGUSD.m']
             return await self.cmd_set_symbols(update, context)
         if txt in {'🪙 CREBTO+OAIL', '🪙 CREBTO'}:
