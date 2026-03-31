@@ -11,7 +11,7 @@ except Exception as e:
 
 API_BASE = os.getenv("BRIDGE_API_BASE", "")
 BRIDGE_TOKEN = os.getenv("BRIDGE_TOKEN", "")
-POLL_SEC = int(os.getenv("BRIDGE_POLL_SEC", "2"))
+POLL_SEC = int(os.getenv("BRIDGE_POLL_SEC", os.getenv("POLL_SEC", "2")))
 MT5_LOGIN = int(os.getenv("MT5_LOGIN", "0"))
 MT5_PASSWORD = os.getenv("MT5_PASSWORD", "")
 MT5_SERVER = os.getenv("MT5_SERVER", "")

@@ -2,4 +2,8 @@
 __pycache__/
 *.pyc
 .env
+.env.*
+!.env.example
+bridge/windows/.env*
+!bridge/windows/.env.example
 logs/*.jsonl
