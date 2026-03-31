@@ -18,6 +18,7 @@ class TelegramController:
                 ["🛡️ حماية ON", "🛡️ حماية OFF", "🧠 الاستراتيجيات"],
                 ["✅ تفعيل Scalper", "🚫 تعطيل Scalper"],
                 ["🥇 X AUUSD", "💱 FX MAJORS", "🪙 CREBTO+OAIL"],
+                ["🧩 X X X X"],
                 ["🧭 الرموز", "ℹ️ المساعدة"],
             ],
             resize_keyboard=True,
@@ -65,7 +66,8 @@ class TelegramController:
             "• /set_symbols XAUUSD.m,XAGUSD.m,USDCAD.m,GBPUSD.m,USDJPY.m,AUDJPY.m,AUDUSD.m,BTCUSD.m,ETHUSD.m\n"
             "• زر 🥇 X AUUSD: ذهب + فضة مقابل الدولار\n"
             "• زر 💱 FX MAJORS: EURUSD + AUDUSD + EURGBP + USDJPY\n"
-            "• زر 🪙 CREBTO+OAIL: BTCUSD + ETHUSD + BRENT (نفط مقابل الدولار)\n\n"
+            "• زر 🪙 CREBTO+OAIL: BTCUSD + ETHUSD + BRENT (نفط مقابل الدولار)\n"
+            "• زر 🧩 X X X X: كل الرموز المضافة (ذهب + نفط + كريبتو + فوركس)\n\n"
             "*الأوامر اليدوية:*\n"
             "• /buy SYMBOL LOT\n"
             "• /sell SYMBOL LOT\n"
@@ -188,6 +190,9 @@ class TelegramController:
             return await self.cmd_set_symbols(update, context)
         if txt in {'💱 FX MAJORS', '💱 Currency differences', '💱 FX Majors'}:
             context.args = ['EURUSD.m,AUDUSD.m,EURGBP.m,USDJPY.m']
+            return await self.cmd_set_symbols(update, context)
+        if txt in {'🧩 X X X X', 'X X X X'}:
+            context.args = ['XAUUSD.m,XAGUSD.m,BRENT.m,BTCUSD.m,ETHUSD.m,EURUSD.m,AUDUSD.m,EURGBP.m,USDJPY.m,USDCAD.m,GBPUSD.m,AUDJPY.m,AUDCAD.m']
             return await self.cmd_set_symbols(update, context)
 
     async def cmd_status(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
