@@ -277,34 +277,13 @@ class TradingRunner:
         return "\n".join(lines)
 
     async def _auto_toggle_scalper(self, market: dict):
-        if (not bool(settings.auto_scalper_toggle)) or ("scalper" not in self.strategy_enabled):
+        # Scalper is forced ON دائمًا by user preference.
+        if "scalper" not in self.strategy_enabled:
             return
-
-        session = str(market.get("session", ""))
-        is_noisy = bool(market.get("is_noisy", False))
-        news_high = bool(market.get("news_high_impact", False))
-
-        should_enable = (
-            session in {"london", "london_ny_overlap", "new_york"}
-            and (not is_noisy)
-            and (not news_high)
-        )
-
-        prev = bool(self.strategy_enabled.get("scalper", True))
-        if should_enable != prev:
-            self.strategy_enabled["scalper"] = should_enable
-            self._scalper_auto_last_state = should_enable
-            self.audit.log(
-                "scalper_auto_toggle",
-                {
-                    "enabled": should_enable,
-                    "session": session,
-                    "is_noisy": is_noisy,
-                    "news_high_impact": news_high,
-                },
-            )
-            state = "✅ Auto-enabled" if should_enable else "⛔ Auto-disabled"
-            await self.notifier.send(f"{state} scalper | session={session} | noisy={is_noisy}")
+        if not bool(self.strategy_enabled.get("scalper", True)):
+            self.strategy_enabled["scalper"] = True
+            self._scalper_auto_last_state = True
+            self.audit.log("scalper_forced_on", {"reason": "user_preference_always_on"})
 
     def _enable_strategy(self, name: str) -> str:
         n = (name or "").strip().lower()
@@ -318,6 +297,10 @@ class TradingRunner:
         n = (name or "").strip().lower()
         if n not in self.strategy_enabled:
             return f"unknown strategy: {n}"
+        if n == "scalper":
+            self.strategy_enabled[n] = True
+            self.audit.log("disable_strategy_blocked", {"strategy": n, "reason": "forced_on"})
+            return "ℹ️ scalper is forced ON دائمًا"
         self.strategy_enabled[n] = False
         self.audit.log("disable_strategy", {"strategy": n})
         return f"🛑 disabled {n}"
@@ -348,13 +331,13 @@ class TradingRunner:
         self.strict_point_value_validation = True
         self.require_protected_execution = True
         if "scalper" in self.strategy_enabled:
-            self.strategy_enabled["scalper"] = False
+            self.strategy_enabled["scalper"] = True
         self.audit.log("recovery_preset", {
             "risk_mode": self.risk_mode,
             "strict_point_value_validation": self.strict_point_value_validation,
             "scalper": self.strategy_enabled.get("scalper"),
         })
-        return "🧯 Recovery preset applied: conservative | strict ON | scalper OFF"
+        return "🧯 Recovery preset applied: conservative | strict ON | scalper ON"
 
     def _attack_preset(self) -> str:
         self.risk_mode = "aggressive"
@@ -377,7 +360,7 @@ class TradingRunner:
         self.risk.rr_ratio = 1.5
 
         # Gold-focused strategy mix
-        wanted_on = {"smc_ict", "london_ny_session", "sr_fvg", "ict_signal"}
+        wanted_on = {"smc_ict", "london_ny_session", "sr_fvg", "ict_signal", "scalper"}
         for name in list(self.strategy_enabled.keys()):
             self.strategy_enabled[name] = name in wanted_on
 
@@ -390,7 +373,7 @@ class TradingRunner:
             "rr_ratio": self.risk.rr_ratio,
             "strategy_enabled": self.strategy_enabled,
         })
-        return "🥇 Gold preset applied: XAUUSD.m | conservative | SL$2 | RR 1:1.5 | strict ON | scalper/news OFF"
+        return "🥇 Gold preset applied: XAUUSD.m | conservative | SL$2 | RR 1:1.5 | strict ON | scalper ON"
 
     def _pause(self):
         self.paused = True
