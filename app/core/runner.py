@@ -340,29 +340,50 @@ class TradingRunner:
         return "🛡️ Safe preset applied: balanced | strict ON | protected ON | symbols=XAUUSD.m,XAGUSD.m"
 
     def _recovery_preset(self) -> str:
+        # 0.01 mode: fixed lot with SL/TP mapping 5/15 (RR 1:3)
         self.risk_mode = "conservative"
         self.strict_point_value_validation = True
         self.require_protected_execution = True
+        self.risk.min_lot = 0.01
+        self.risk.max_lot = 0.01
+        self.risk.usd_stop_per_0_01_lot = 5.0
+        self.risk.rr_ratio = 3.0
         if "scalper" in self.strategy_enabled:
             self.strategy_enabled["scalper"] = True
         self.audit.log("recovery_preset", {
             "risk_mode": self.risk_mode,
             "strict_point_value_validation": self.strict_point_value_validation,
+            "require_protected_execution": self.require_protected_execution,
+            "min_lot": self.risk.min_lot,
+            "max_lot": self.risk.max_lot,
+            "usd_stop_per_0_01_lot": self.risk.usd_stop_per_0_01_lot,
+            "rr_ratio": self.risk.rr_ratio,
             "scalper": self.strategy_enabled.get("scalper"),
         })
-        return "🧯 Recovery preset applied: conservative | strict ON | scalper ON"
+        return "✅ وضع 0.01 مفعل | lot=0.01 | SL$5 | TP$15 | RR 1:3"
 
     def _attack_preset(self) -> str:
+        # 0.02 mode: fixed lot with SL/TP mapping 10/30 (RR 1:3)
         self.risk_mode = "aggressive"
-        self.strict_point_value_validation = False
+        self.strict_point_value_validation = True
+        self.require_protected_execution = True
+        self.risk.min_lot = 0.02
+        self.risk.max_lot = 0.02
+        self.risk.usd_stop_per_0_01_lot = 5.0
+        self.risk.rr_ratio = 3.0
         if "scalper" in self.strategy_enabled:
             self.strategy_enabled["scalper"] = True
         self.audit.log("attack_preset", {
             "risk_mode": self.risk_mode,
             "strict_point_value_validation": self.strict_point_value_validation,
+            "require_protected_execution": self.require_protected_execution,
+            "min_lot": self.risk.min_lot,
+            "max_lot": self.risk.max_lot,
+            "usd_stop_per_0_01_lot": self.risk.usd_stop_per_0_01_lot,
+            "rr_ratio": self.risk.rr_ratio,
             "scalper": self.strategy_enabled.get("scalper"),
         })
-        return "🚀 Attack preset applied: aggressive | strict OFF | scalper ON"
+        return "✅ وضع 0.02 مفعل | lot=0.02 | SL$10 | TP$30 | RR 1:3"
 
     def _gold_preset(self) -> str:
         self.watch_symbols = ["XAUUSD.m"]
