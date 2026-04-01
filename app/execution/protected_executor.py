@@ -1,4 +1,5 @@
 from dataclasses import dataclass, asdict
+import time
 
 
 @dataclass
@@ -86,6 +87,27 @@ def execute_protected_trade(
         )
 
     side = "buy" if action == "BUY" else "sell"
+
+    # Hard gate requested by user: do not open unless protection prerequisites are available now.
+    if require_protected_execution and mode != "paper":
+        bid = float(market_context.get("bid", 0.0) or 0.0)
+        ask = float(market_context.get("ask", 0.0) or 0.0)
+        if ps <= 0 or (bid <= 0 and ask <= 0):
+            return ProtectedExecutionResult(
+                success=False,
+                mode=mode,
+                symbol=symbol,
+                action=action,
+                lot_size=float(intent.lot_size),
+                stop_loss_usd=float(intent.stop_loss_usd),
+                take_profit_usd=float(intent.take_profit_usd),
+                stop_loss_points=float(sl_points),
+                take_profit_points=float(tp_points),
+                ticket_id=None,
+                protection_attached=False,
+                reason="protection precheck failed: missing live market specs",
+            )
+
     if mode == "paper":
         return ProtectedExecutionResult(
             success=True,
@@ -119,17 +141,30 @@ def execute_protected_trade(
             reason=f"open failed: {open_res}",
         )
 
-    ticket = int(open_res.get("order"))
-    sltp_res = broker.set_sl_tp_by_points(
-        ticket=ticket,
-        symbol=symbol,
-        side=side,
-        sl_points=float(sl_points),
-        tp_points=float(tp_points),
-    )
+    ticket = int(open_res.get("order") or open_res.get("ticket") or 0)
+
+    sltp_res = {"ok": False}
+    for _ in range(3):
+        sltp_res = broker.set_sl_tp_by_points(
+            ticket=ticket,
+            symbol=symbol,
+            side=side,
+            sl_points=float(sl_points),
+            tp_points=float(tp_points),
+        )
+        if sltp_res.get("ok"):
+            break
+        time.sleep(0.35)
+
     if not sltp_res.get("ok"):
-        # safe containment: close immediately
-        close_res = broker.close_ticket(ticket)
+        # safe containment: retry close a few times
+        close_res = {"ok": False}
+        for _ in range(5):
+            close_res = broker.close_ticket(ticket)
+            if close_res.get("ok"):
+                break
+            time.sleep(0.35)
+
         reason = f"failed to attach SL/TP; safe containment close attempted: sltp={sltp_res} close={close_res}"
         if not require_protected_execution:
             reason = f"protection attach failed but REQUIRE_PROTECTED_EXECUTION=false: sltp={sltp_res}"

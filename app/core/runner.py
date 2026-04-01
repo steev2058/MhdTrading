@@ -850,6 +850,8 @@ class TradingRunner:
             "point_value": point_value,
             "point_size": float(specs.get("point_size", 0.0) or 0.0),
             "contract_size": float(specs.get("contract_size", 0.0) or 0.0),
+            "bid": float(specs.get("bid", 0.0) or 0.0),
+            "ask": float(specs.get("ask", 0.0) or 0.0),
             "atr_pct": atr_pct,
             "is_noisy": atr_pct > 0.02,
             "aggressive_mode": self.risk_mode == "aggressive",
