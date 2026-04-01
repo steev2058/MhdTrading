@@ -54,8 +54,13 @@ def get_snapshot():
             point_size = float(getattr(info, 'point', 0.0)) if info is not None else 0.0
             tick_size = float(getattr(info, 'trade_tick_size', 0.0)) if info is not None else 0.0
             tick_value = float(getattr(info, 'trade_tick_value', 0.0)) if info is not None else 0.0
-            if tick_size > 0 and point_size > 0:
+            contract_size = float(getattr(info, 'trade_contract_size', 0.0)) if info is not None else 0.0
+
+            if tick_size > 0 and point_size > 0 and tick_value > 0:
                 point_value = tick_value * (point_size / tick_size)
+            elif contract_size > 0 and point_size > 0:
+                # Fallback for brokers returning zero tick_value/tick_size metadata.
+                point_value = contract_size * point_size
             else:
                 point_value = 0.0
             ticks[sym] = {
