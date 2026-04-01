@@ -121,6 +121,9 @@ class MT5Adapter:
             "ask": float(t.get("ask", 0.0) or 0.0),
             "point_size": float(t.get("point_size", 0.0) or 0.0),
             "point_value": float(t.get("point_value", 0.0) or 0.0),
+            "contract_size": float(t.get("contract_size", 0.0) or 0.0),
+            "tick_size": float(t.get("tick_size", 0.0) or 0.0),
+            "tick_value": float(t.get("tick_value", 0.0) or 0.0),
         }
 
     def get_positions(self) -> list[dict]:

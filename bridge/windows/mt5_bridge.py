@@ -69,6 +69,9 @@ def get_snapshot():
                 "last": float(getattr(t, 'last', 0.0)) if float(getattr(t, 'last', 0.0)) > 0 else float(getattr(t, 'bid', 0.0)),
                 "point_size": point_size,
                 "point_value": point_value,
+                "contract_size": contract_size,
+                "tick_size": tick_size,
+                "tick_value": tick_value,
             }
 
     return {

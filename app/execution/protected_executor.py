@@ -58,6 +58,11 @@ def execute_protected_trade(
             )
 
     pv = float(market_context.get("point_value", 0.0) or 0.0)
+    ps = float(market_context.get("point_size", 0.0) or 0.0)
+    cs = float(market_context.get("contract_size", 0.0) or 0.0)
+    if pv <= 0 and cs > 0 and ps > 0:
+        pv = cs * ps
+
     if pv <= 0:
         return ProtectedExecutionResult(
             success=False,

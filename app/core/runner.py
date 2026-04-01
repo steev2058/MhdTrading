@@ -761,6 +761,7 @@ class TradingRunner:
             "last_price": series[-1] if series else 0.0,
             "point_value": point_value,
             "point_size": float(specs.get("point_size", 0.0) or 0.0),
+            "contract_size": float(specs.get("contract_size", 0.0) or 0.0),
             "atr_pct": atr_pct,
             "is_noisy": atr_pct > 0.02,
             "aggressive_mode": self.risk_mode == "aggressive",
