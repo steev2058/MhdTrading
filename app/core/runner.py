@@ -667,18 +667,26 @@ class TradingRunner:
             symbol = str(p.get("symbol", ctx.get("symbol", "")))
             side = "buy" if int(p.get("type", 0)) == 0 else "sell"
 
-            # 1R management
-            if (not ctx.get("breakeven_done")) and profit >= float(ctx.get("risk_usd", 0.0)):
-                be_res = self.broker.set_sl_tp_by_points(
-                    ticket=ticket,
-                    symbol=symbol,
-                    side=side,
-                    sl_points=0.0,
-                    tp_points=float(ctx.get("tp_points", 0.0)),
-                )
-                if be_res.get("ok"):
-                    ctx["breakeven_done"] = True
-                    await self.notifier.send(f"🔒 breakeven moved | #{ticket} {symbol}")
+            # Profit lock: when profit reaches $8, move SL to +$2 above/below entry.
+            if (not ctx.get("profit_lock_done")) and profit >= 8.0:
+                specs = self.broker.get_symbol_specs(symbol)
+                pv = float(specs.get("point_value", 0.0) or 0.0)
+                ps = float(specs.get("point_size", 0.0) or 0.0)
+                vol = float(ctx.get("volume", 0.01) or 0.01)
+                if pv > 0 and ps > 0 and vol > 0:
+                    lock_points = self.risk.convert_usd_risk_to_points(2.0, vol, pv)
+                    entry = float(p.get("price_open", 0.0) or 0.0)
+                    if entry > 0 and lock_points > 0:
+                        if side == "buy":
+                            new_sl = entry + (lock_points * ps)
+                        else:
+                            new_sl = entry - (lock_points * ps)
+                        current_tp = float(p.get("tp", 0.0) or 0.0)
+                        lock_res = self.broker.set_sl_tp(ticket, float(new_sl), float(current_tp))
+                        if lock_res.get("ok"):
+                            ctx["profit_lock_done"] = True
+                            ctx["breakeven_done"] = True
+                            await self.notifier.send(f"🔒 SL moved to +$2 lock | #{ticket} {symbol}")
 
             if (not ctx.get("partial_done")) and profit >= float(ctx.get("risk_usd", 0.0)):
                 close_vol = max(float(ctx.get("volume", 0.01)) * 0.5, 0.01)
@@ -980,6 +988,21 @@ class TradingRunner:
                                         self.last_auto_ts = now
                                         traded = bool(res.get("success"))
                                         if traded:
+                                            if res.get("ticket_id") and self.mode == "live":
+                                                self.open_trade_ctx[int(res.get("ticket_id"))] = {
+                                                    "strategy": st_name,
+                                                    "risk_usd": float(intent.stop_loss_usd),
+                                                    "reward_usd": float(intent.take_profit_usd),
+                                                    "sl_points": float(res.get("stop_loss_points", 0.0) or 0.0),
+                                                    "tp_points": float(res.get("take_profit_points", 0.0) or 0.0),
+                                                    "volume": float(intent.lot_size),
+                                                    "symbol": symbol,
+                                                    "breakeven_done": False,
+                                                    "profit_lock_done": False,
+                                                    "partial_done": False,
+                                                    "trailing_announced": False,
+                                                    "last_profit": 0.0,
+                                                }
                                             await self.notifier.send(
                                                 f"✅ {('PAPER TRADE' if self.mode=='paper' else 'EXECUTED')} {symbol} {intent.action} | lot={intent.lot_size} | SL=${intent.stop_loss_usd:.2f} | TP=${intent.take_profit_usd:.2f} | protected={res.get('protection_attached')} | ticket={res.get('ticket_id')} | mode={self.mode}"
                                             )
@@ -1075,6 +1098,7 @@ class TradingRunner:
                                             "volume": float(intent.lot_size),
                                             "symbol": sym,
                                             "breakeven_done": False,
+                                            "profit_lock_done": False,
                                             "partial_done": False,
                                             "trailing_announced": False,
                                             "last_profit": 0.0,
