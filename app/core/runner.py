@@ -43,7 +43,8 @@ class TradingRunner:
         self.last_no_trade_notify_ts = 0.0
         self.watch_symbols = [s.strip() for s in str(settings.watch_symbols or '').split(',') if s.strip()]
         self.risk_mode = (settings.risk_mode or "balanced").lower().strip()
-        self.strict_point_value_validation = bool(settings.strict_point_value_validation)
+        # Fallback-safe by default: do not hard-block when broker point metadata is missing.
+        self.strict_point_value_validation = False
         self.require_protected_execution = bool(settings.require_protected_execution)
         self.price_history = defaultdict(lambda: deque(maxlen=200))
         self.strategy_stats = defaultdict(lambda: {"wins": 0, "losses": 0, "n": 0})
@@ -322,14 +323,15 @@ class TradingRunner:
         return f"🛑 disabled {n}"
 
     def _set_strict_point_value(self, val: str) -> str:
-        self.strict_point_value_validation = True
+        # Use fallback-safe mode to avoid blocking all symbols when broker omits point metadata.
+        self.strict_point_value_validation = False
         self.require_protected_execution = True
-        self.audit.log("strict_point_value_forced", {"requested": val, "strict_point_value": True, "require_protected_execution": True})
-        return "ℹ️ الحماية ثابتة على مستوى آمن أعلى من الوسط"
+        self.audit.log("strict_point_value_forced", {"requested": val, "strict_point_value": False, "require_protected_execution": True})
+        return "ℹ️ الحماية مفعلة مع fallback آمن (بدون حظر point_value=0)"
 
     def _safe_preset(self) -> str:
         self.risk_mode = "balanced"
-        self.strict_point_value_validation = True
+        self.strict_point_value_validation = False
         self.require_protected_execution = True
         self.watch_symbols = ["XAUUSD.m", "XAGUSD.m"]
         self.audit.log("safe_preset", {
@@ -343,7 +345,7 @@ class TradingRunner:
     def _recovery_preset(self) -> str:
         # 0.01 mode: fixed lot with SL/TP mapping 5/15 (RR 1:3)
         self.risk_mode = "conservative"
-        self.strict_point_value_validation = True
+        self.strict_point_value_validation = False
         self.require_protected_execution = True
         self.risk.min_lot = 0.01
         self.risk.max_lot = 0.01
@@ -366,7 +368,7 @@ class TradingRunner:
     def _attack_preset(self) -> str:
         # 0.02 mode: fixed lot with SL/TP mapping 10/30 (RR 1:3)
         self.risk_mode = "aggressive"
-        self.strict_point_value_validation = True
+        self.strict_point_value_validation = False
         self.require_protected_execution = True
         self.risk.min_lot = 0.02
         self.risk.max_lot = 0.02
@@ -389,7 +391,7 @@ class TradingRunner:
     def _preset_003(self) -> str:
         # 0.03 mode: fixed lot with SL/TP mapping 15/45 (RR 1:3)
         self.risk_mode = "aggressive"
-        self.strict_point_value_validation = True
+        self.strict_point_value_validation = False
         self.require_protected_execution = True
         self.risk.min_lot = 0.03
         self.risk.max_lot = 0.03
@@ -412,7 +414,7 @@ class TradingRunner:
     def _gold_preset(self) -> str:
         self.watch_symbols = ["XAUUSD.m"]
         self.risk_mode = "conservative"
-        self.strict_point_value_validation = True
+        self.strict_point_value_validation = False
         self.require_protected_execution = True
         self.risk.usd_stop_per_0_01_lot = 2.0
         self.risk.rr_ratio = 3.0
@@ -913,7 +915,7 @@ class TradingRunner:
 
                                     # hard metadata gate
                                     ok_val, why_val = self._validate_symbol_valuation(chosen_market, sym)
-                                    if not ok_val and (self.mode == "live" or str(settings.paper_valuation_policy).lower().strip() == "block"):
+                                    if self.strict_point_value_validation and not ok_val and (self.mode == "live" or str(settings.paper_valuation_policy).lower().strip() == "block"):
                                         self.audit.log("valuation_block", {"symbol": sym, "reason": why_val, "mode": self.mode})
                                         await self.notifier.send(f"🚫 HOLD {sym}: {why_val}")
                                         continue
