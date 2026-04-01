@@ -185,7 +185,7 @@ class TelegramController:
             context.args = ['EURUSD.m,AUDUSD.m,EURGBP.m,USDJPY.m']
             return await self.cmd_set_symbols(update, context)
         if txt in {'🧩 X X X X', 'X X X X'}:
-            context.args = ['XAUUSD.m,XAGUSD.m,BRENT.m,BTCUSD.m,ETHUSD.m,EURUSD.m,AUDUSD.m,EURGBP.m,USDJPY.m,USDCAD.m,GBPUSD.m,AUDJPY.m,AUDCAD.m']
+            context.args = ['XAUUSD.m,XAGUSD.m,BRENT.m,EURUSD.m,GBPUSD.m,AUDUSD.m,USDJPY.m,USDCAD.m,EURGBP.m,AUDJPY.m,AUDCAD.m,BTCUSD.m,ETHUSD.m']
             return await self.cmd_set_symbols(update, context)
 
     async def cmd_status(self, update: Update, context: ContextTypes.DEFAULT_TYPE):

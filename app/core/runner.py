@@ -203,7 +203,28 @@ class TradingRunner:
         )
 
     def _symbols_text(self) -> str:
-        return "watch_symbols=" + ",".join(self.watch_symbols or [settings.auto_default_symbol])
+        syms = self.watch_symbols or [settings.auto_default_symbol]
+        metals = [s for s in syms if s in {"XAUUSD.m", "XAGUSD.m"}]
+        energy = [s for s in syms if s in {"BRENT.m"}]
+        forex = [s for s in syms if s in {"EURUSD.m", "GBPUSD.m", "AUDUSD.m", "USDJPY.m", "USDCAD.m", "EURGBP.m", "AUDJPY.m", "AUDCAD.m"}]
+        crypto = [s for s in syms if s in {"BTCUSD.m", "ETHUSD.m"}]
+        known = set(metals + energy + forex + crypto)
+        other = [s for s in syms if s not in known]
+
+        lines = ["📌 الرموز الحالية:"]
+        if metals:
+            lines.append("🥇 المعادن: " + " | ".join(metals))
+        if energy:
+            lines.append("🛢️ الطاقة: " + " | ".join(energy))
+        if forex:
+            lines.append("💱 الفوركس: " + " | ".join(forex))
+        if crypto:
+            lines.append("🪙 الكريبتو: " + " | ".join(crypto))
+        if other:
+            lines.append("📦 أخرى: " + " | ".join(other))
+        lines.append("—")
+        lines.append("watch_symbols=" + ",".join(syms))
+        return "\n".join(lines)
 
     def _set_symbols(self, csv_symbols: str) -> str:
         syms = [s.strip() for s in str(csv_symbols or '').split(',') if s.strip()]
