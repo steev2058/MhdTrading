@@ -669,8 +669,8 @@ class TradingRunner:
             symbol = str(p.get("symbol", ctx.get("symbol", "")))
             side = "buy" if int(p.get("type", 0)) == 0 else "sell"
 
-            # Profit lock: when profit reaches $8, move SL to +$2 above/below entry.
-            if (not ctx.get("profit_lock_done")) and profit >= 8.0:
+            # Profit lock: when profit reaches $7, move SL to +$2 above/below entry.
+            if (not ctx.get("profit_lock_done")) and profit >= 7.0:
                 specs = self.broker.get_symbol_specs(symbol)
                 pv = float(specs.get("point_value", 0.0) or 0.0)
                 ps = float(specs.get("point_size", 0.0) or 0.0)
