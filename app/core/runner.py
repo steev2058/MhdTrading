@@ -664,7 +664,40 @@ class TradingRunner:
                 continue
             ctx = self.open_trade_ctx.get(ticket)
             if not ctx:
-                continue
+                # Rebuild minimal context for already-open positions (survives restarts).
+                specs = self.broker.get_symbol_specs(str(p.get("symbol", "")))
+                pv = float(specs.get("point_value", 0.0) or 0.0)
+                ps = float(specs.get("point_size", 0.0) or 0.0)
+                vol = float(p.get("volume", 0.01) or 0.01)
+                entry = float(p.get("price_open", 0.0) or 0.0)
+                sl_price = float(p.get("sl", 0.0) or 0.0)
+                tp_price = float(p.get("tp", 0.0) or 0.0)
+
+                if entry > 0 and sl_price > 0 and ps > 0 and pv > 0 and vol > 0:
+                    sl_points = abs(entry - sl_price) / ps
+                    risk_usd = sl_points * vol * pv
+                else:
+                    sl_points = 0.0
+                    risk_usd = (vol / 0.01) * 5.0
+
+                tp_points = abs(tp_price - entry) / ps if (entry > 0 and tp_price > 0 and ps > 0) else 0.0
+
+                ctx = {
+                    "strategy": "recovered_open",
+                    "risk_usd": float(risk_usd),
+                    "reward_usd": float(max(risk_usd * 3.0, 0.0)),
+                    "sl_points": float(sl_points),
+                    "tp_points": float(tp_points),
+                    "volume": float(vol),
+                    "symbol": str(p.get("symbol", "")),
+                    "breakeven_done": False,
+                    "profit_lock_done": False,
+                    "profit_lock_stage": 0,
+                    "partial_done": False,
+                    "trailing_announced": False,
+                    "last_profit": float(p.get("profit", 0.0) or 0.0),
+                }
+                self.open_trade_ctx[ticket] = ctx
             profit = float(p.get("profit", 0.0) or 0.0)
             symbol = str(p.get("symbol", ctx.get("symbol", "")))
             side = "buy" if int(p.get("type", 0)) == 0 else "sell"
