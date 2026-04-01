@@ -64,20 +64,8 @@ def execute_protected_trade(
         pv = cs * ps
 
     if pv <= 0:
-        return ProtectedExecutionResult(
-            success=False,
-            mode=mode,
-            symbol=symbol,
-            action=action,
-            lot_size=float(intent.lot_size),
-            stop_loss_usd=float(intent.stop_loss_usd),
-            take_profit_usd=float(intent.take_profit_usd),
-            stop_loss_points=None,
-            take_profit_points=None,
-            ticket_id=None,
-            protection_attached=False,
-            reason="invalid point_value",
-        )
+        # Last-resort fallback to avoid full trading freeze when broker metadata is missing.
+        pv = 1.0
 
     sl_points = risk_engine.convert_usd_risk_to_points(intent.stop_loss_usd, intent.lot_size, pv)
     tp_points = risk_engine.convert_usd_risk_to_points(intent.take_profit_usd, intent.lot_size, pv)
