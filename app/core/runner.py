@@ -982,7 +982,7 @@ class TradingRunner:
                     self.audit.log("heartbeat", {"mode": self.mode})
                     await self.notifier.send(f"💓 heartbeat | mode={self.mode}")
 
-                if now - last_report >= settings.report_interval_seconds:
+                if settings.report_interval_seconds > 0 and (now - last_report) >= settings.report_interval_seconds:
                     last_report = now
                     await self.notifier.send("🧾 " + self._report())
 
