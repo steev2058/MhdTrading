@@ -44,6 +44,8 @@ class TradingRunner:
         self.auto_enabled = bool(settings.auto_trading_enabled)
         self.last_auto_ts = 0.0
         self.last_no_trade_notify_ts = 0.0
+        self.consecutive_losses = 0
+        self.loss_cooldown_until_ts = 0.0
         self.watch_symbols = [s.strip() for s in str(settings.watch_symbols or '').split(',') if s.strip()]
         self.risk_mode = (settings.risk_mode or "balanced").lower().strip()
         # Fallback-safe by default: do not hard-block when broker point metadata is missing.
@@ -723,8 +725,14 @@ class TradingRunner:
                 outcome = "tp_hit" if pnl >= 0 else "sl_hit"
                 if pnl >= 0:
                     self.strategy_stats[st_name]["wins"] += 1
+                    self.consecutive_losses = 0
                 else:
                     self.strategy_stats[st_name]["losses"] += 1
+                    self.consecutive_losses += 1
+                    if self.consecutive_losses >= 2:
+                        self.loss_cooldown_until_ts = datetime.now(timezone.utc).timestamp() + 180
+                        self.consecutive_losses = 0
+                        await self.notifier.send("⏸️ Cooling down 3m after 2 consecutive losses")
                 self.journal.append("close", {"ok": True, "comment": outcome}, symbol=str(c.get("symbol", "")), side="", lot="", ticket=t)
                 await self.notifier.send(f"✅ trade closed | #{t} strategy={st_name} pnl≈{pnl:.2f} | {outcome}")
 
@@ -911,11 +919,19 @@ class TradingRunner:
                     "trades_today": 0,
                     "open_positions": len(positions),
                     "balance": float(bal.get("balance", 0.0) or 0.0),
-                    "consecutive_losses": 0,
+                    "consecutive_losses": self.consecutive_losses,
                 }
                 if self.paused:
                     pass
                 else:
+                    if now < float(self.loss_cooldown_until_ts or 0.0):
+                        left = int(float(self.loss_cooldown_until_ts) - now)
+                        if (now - self.last_no_trade_notify_ts) >= 30:
+                            self.last_no_trade_notify_ts = now
+                            await self.notifier.send(f"⏸️ cooldown active after 2 losses: {max(left,0)}s left")
+                        await asyncio.sleep(settings.tick_interval_seconds)
+                        continue
+
                     allowed, reason = self.risk.allow_trade(stats)
                     if not allowed:
                         self.audit.log("risk_block", {"reason": reason})
