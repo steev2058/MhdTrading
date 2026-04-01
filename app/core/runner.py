@@ -690,29 +690,8 @@ class TradingRunner:
                             ctx["breakeven_done"] = True
                             await self.notifier.send(f"🔒 SL moved to +$2 lock | #{ticket} {symbol}")
 
-            if (not ctx.get("partial_done")) and profit >= float(ctx.get("risk_usd", 0.0)):
-                close_vol = max(float(ctx.get("volume", 0.01)) * 0.5, 0.01)
-                part_res = self.broker.close_partial(ticket, close_vol)
-                if part_res.get("ok"):
-                    ctx["partial_done"] = True
-                    await self.notifier.send(f"✂️ partial close 50% executed | #{ticket} vol={close_vol}")
-
-            if ctx.get("breakeven_done"):
-                # lightweight trailing approximation: tighten SL with increasing R multiples
-                risk_usd = max(float(ctx.get("risk_usd", 1.0)), 1e-9)
-                r_mult = profit / risk_usd
-                if r_mult >= 1.5:
-                    sl_points = max(float(ctx.get("sl_points", 0.0)) * 0.35, 1.0)
-                    tr_res = self.broker.set_sl_tp_by_points(
-                        ticket=ticket,
-                        symbol=symbol,
-                        side=side,
-                        sl_points=sl_points,
-                        tp_points=float(ctx.get("tp_points", 0.0)),
-                    )
-                    if tr_res.get("ok") and not ctx.get("trailing_announced"):
-                        ctx["trailing_announced"] = True
-                        await self.notifier.send(f"📈 trailing stop active | #{ticket} {symbol}")
+            # User preference: no partial close / no trailing. Keep trade open until SL or TP only.
+            pass
 
         # detect closed positions and update strategy stats
         open_tickets = {int(p.get("ticket", 0) or 0) for p in positions}
