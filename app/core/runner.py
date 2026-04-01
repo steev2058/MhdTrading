@@ -244,14 +244,15 @@ class TradingRunner:
                     ts = str(row.get("ts", ""))
                     if not ts.startswith(day_prefix):
                         continue
-                    if str(row.get("action", "")).strip().lower() != "open":
+                    if str(row.get("action", "")).strip().lower() != "close":
                         continue
-                    total += 1
-                    ok_raw = str(row.get("ok", "")).strip().lower()
-                    if ok_raw == "true":
+                    comment = str(row.get("comment", "")).strip().lower()
+                    if "tp_hit" in comment:
                         wins += 1
-                    elif ok_raw == "false":
+                        total += 1
+                    elif "sl_hit" in comment:
                         losses += 1
+                        total += 1
         except Exception:
             pass
         return total, wins, losses
@@ -700,11 +701,13 @@ class TradingRunner:
                 st_name = c.get("strategy", "unknown")
                 pnl = float(c.get("last_profit", 0.0) or 0.0)
                 self.strategy_stats[st_name]["n"] += 1
+                outcome = "tp_hit" if pnl >= 0 else "sl_hit"
                 if pnl >= 0:
                     self.strategy_stats[st_name]["wins"] += 1
                 else:
                     self.strategy_stats[st_name]["losses"] += 1
-                await self.notifier.send(f"✅ trade closed | #{t} strategy={st_name} pnl≈{pnl:.2f}")
+                self.journal.append("close", {"ok": True, "comment": outcome}, symbol=str(c.get("symbol", "")), side="", lot="", ticket=t)
+                await self.notifier.send(f"✅ trade closed | #{t} strategy={st_name} pnl≈{pnl:.2f} | {outcome}")
 
         for p in positions:
             t = int(p.get("ticket", 0) or 0)
