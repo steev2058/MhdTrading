@@ -20,9 +20,9 @@ class SimpleSignalStrategy(Strategy):
         if ema9 == 0.0 and ema21 == 0.0:
             return []
 
-        if (ema9 >= ema21 or ema_gap <= 0.05) and rsi7 >= 50.5:
+        if (ema9 >= ema21 or ema_gap <= 0.08) and rsi7 >= 50.2:
             side = "buy"
-        elif (ema9 <= ema21 or ema_gap <= 0.05) and rsi7 <= 49.5:
+        elif (ema9 <= ema21 or ema_gap <= 0.08) and rsi7 <= 49.8:
             side = "sell"
 
         if not side:
