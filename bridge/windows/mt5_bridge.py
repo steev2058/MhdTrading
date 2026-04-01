@@ -41,6 +41,44 @@ def connect_mt5():
         raise RuntimeError(f"MT5 init failed: {mt5.last_error()} | login={MT5_LOGIN} server={MT5_SERVER} path={MT5_PATH or 'AUTO'}")
 
 
+def _today_outcomes_utc():
+    now = datetime.now(timezone.utc)
+    day_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    try:
+        deals = mt5.history_deals_get(day_start, now) or []
+    except Exception:
+        deals = []
+
+    total = 0
+    win = 0
+    loss = 0
+
+    DEAL_ENTRY_OUT = int(getattr(mt5, 'DEAL_ENTRY_OUT', 1))
+    DEAL_REASON_TP = getattr(mt5, 'DEAL_REASON_TP', None)
+    DEAL_REASON_SL = getattr(mt5, 'DEAL_REASON_SL', None)
+
+    for d in deals:
+        entry = int(getattr(d, 'entry', -1) or -1)
+        if entry != DEAL_ENTRY_OUT:
+            continue
+
+        total += 1
+        reason = getattr(d, 'reason', None)
+        profit = float(getattr(d, 'profit', 0.0) or 0.0)
+
+        if DEAL_REASON_TP is not None and reason == DEAL_REASON_TP:
+            win += 1
+        elif DEAL_REASON_SL is not None and reason == DEAL_REASON_SL:
+            loss += 1
+        else:
+            if profit >= 0:
+                win += 1
+            else:
+                loss += 1
+
+    return {"total": int(total), "win": int(win), "loss": int(loss)}
+
+
 def get_snapshot():
     acc = mt5.account_info()
     positions = mt5.positions_get() or []
@@ -94,6 +132,7 @@ def get_snapshot():
             for p in positions
         ],
         "ticks": ticks,
+        "today_outcomes": _today_outcomes_utc(),
     }
 
 

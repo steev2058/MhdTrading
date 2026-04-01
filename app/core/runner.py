@@ -235,6 +235,17 @@ class TradingRunner:
             pass
 
     def _today_trade_counts(self) -> tuple[int, int, int]:
+        # Prefer MT5/bridge day outcomes so counts survive restarts.
+        try:
+            out = self.broker.get_today_outcomes()
+            total = int(out.get("total", 0) or 0)
+            wins = int(out.get("win", 0) or 0)
+            losses = int(out.get("loss", 0) or 0)
+            if total > 0 or wins > 0 or losses > 0:
+                return total, wins, losses
+        except Exception:
+            pass
+
         total = wins = losses = 0
         day_prefix = str(self.day_key)
         try:

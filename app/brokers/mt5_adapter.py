@@ -163,6 +163,16 @@ class MT5Adapter:
             "mode": mode,
         }
 
+    def get_today_outcomes(self) -> dict:
+        st = self._bridge_state() or {}
+        snap = st.get("snapshot") or {}
+        out = snap.get("today_outcomes") or {}
+        return {
+            "total": int(out.get("total", 0) or 0),
+            "win": int(out.get("win", 0) or 0),
+            "loss": int(out.get("loss", 0) or 0),
+        }
+
     def _bridge_send(self, endpoint: str, payload: dict | None = None) -> dict:
         try:
             cmd_id = uuid.uuid4().hex
