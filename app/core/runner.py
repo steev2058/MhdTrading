@@ -669,26 +669,42 @@ class TradingRunner:
             symbol = str(p.get("symbol", ctx.get("symbol", "")))
             side = "buy" if int(p.get("type", 0)) == 0 else "sell"
 
-            # Profit lock: when profit reaches $7, move SL to +$2 above/below entry.
-            if (not ctx.get("profit_lock_done")) and profit >= 7.0:
+            # Staged profit lock (user request):
+            # +$7 -> SL +$1, +$10 -> SL +$3, +$12 -> SL +$5
+            stage = int(ctx.get("profit_lock_stage", 0) or 0)
+            targets = [(1, 7.0, 1.0), (2, 10.0, 3.0), (3, 12.0, 5.0)]
+            next_target = None
+            for stg, trigger_usd, lock_usd in targets:
+                if stage < stg and profit >= trigger_usd:
+                    next_target = (stg, lock_usd)
+            if next_target is not None:
+                stg, lock_usd = next_target
                 specs = self.broker.get_symbol_specs(symbol)
                 pv = float(specs.get("point_value", 0.0) or 0.0)
                 ps = float(specs.get("point_size", 0.0) or 0.0)
                 vol = float(ctx.get("volume", 0.01) or 0.01)
                 if pv > 0 and ps > 0 and vol > 0:
-                    lock_points = self.risk.convert_usd_risk_to_points(2.0, vol, pv)
+                    lock_points = self.risk.convert_usd_risk_to_points(lock_usd, vol, pv)
                     entry = float(p.get("price_open", 0.0) or 0.0)
                     if entry > 0 and lock_points > 0:
                         if side == "buy":
-                            new_sl = entry + (lock_points * ps)
+                            target_sl = entry + (lock_points * ps)
                         else:
-                            new_sl = entry - (lock_points * ps)
-                        current_tp = float(p.get("tp", 0.0) or 0.0)
-                        lock_res = self.broker.set_sl_tp(ticket, float(new_sl), float(current_tp))
-                        if lock_res.get("ok"):
-                            ctx["profit_lock_done"] = True
-                            ctx["breakeven_done"] = True
-                            await self.notifier.send(f"🔒 SL moved to +$2 lock | #{ticket} {symbol}")
+                            target_sl = entry - (lock_points * ps)
+
+                        current_sl = float(p.get("sl", 0.0) or 0.0)
+                        should_update = (
+                            (side == "buy" and (current_sl <= 0 or target_sl > current_sl + ps)) or
+                            (side == "sell" and (current_sl <= 0 or target_sl < current_sl - ps))
+                        )
+                        if should_update:
+                            current_tp = float(p.get("tp", 0.0) or 0.0)
+                            lock_res = self.broker.set_sl_tp(ticket, float(target_sl), float(current_tp))
+                            if lock_res.get("ok"):
+                                ctx["profit_lock_stage"] = stg
+                                ctx["profit_lock_done"] = True
+                                ctx["breakeven_done"] = True
+                                await self.notifier.send(f"🔒 staged lock S{stg}: SL -> +${lock_usd:.0f} | #{ticket} {symbol}")
 
             # User preference: no partial close / no trailing. Keep trade open until SL or TP only.
             pass
@@ -994,6 +1010,7 @@ class TradingRunner:
                                                     "symbol": symbol,
                                                     "breakeven_done": False,
                                                     "profit_lock_done": False,
+                                                    "profit_lock_stage": 0,
                                                     "partial_done": False,
                                                     "trailing_announced": False,
                                                     "last_profit": 0.0,
@@ -1094,6 +1111,7 @@ class TradingRunner:
                                             "symbol": sym,
                                             "breakeven_done": False,
                                             "profit_lock_done": False,
+                                            "profit_lock_stage": 0,
                                             "partial_done": False,
                                             "trailing_announced": False,
                                             "last_profit": 0.0,
