@@ -214,12 +214,12 @@ class TradingRunner:
         lines = ["📌 الرموز الحالية:"]
         if metals:
             lines.append("🥇 المعادن: " + " | ".join(metals))
-        if energy:
-            lines.append("🛢️ الطاقة: " + " | ".join(energy))
         if forex:
             lines.append("💱 الفوركس: " + " | ".join(forex))
         if crypto:
             lines.append("🪙 الكريبتو: " + " | ".join(crypto))
+        if energy:
+            lines.append("🛢️ الطاقة: " + " | ".join(energy))
         if other:
             lines.append("📦 أخرى: " + " | ".join(other))
         lines.append("—")
