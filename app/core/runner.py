@@ -241,7 +241,7 @@ class TradingRunner:
             f"🧾 Daily Summary\n"
             f"balance_start_day={base:.2f} {currency}\n"
             f"equity_now={cur_equity:.2f} {currency}\n"
-            f"centers={total_trades} (win={wins} | loss={losses})\n"
+            f"trades_today={total_trades} (win={wins} | loss={losses})\n"
             f"auto={self.auto_enabled} | risk_mode={self.risk_mode}\n"
             f"today pnl=${pnl_today:.2f} ({pct_today:.2f}%)"
         )
