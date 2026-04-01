@@ -182,9 +182,23 @@ class TradingRunner:
         return f"sl_tp result: {res}"
 
     def _auto_on(self) -> str:
+        # When enabling auto, default to 0.01 profile (SL$5 / TP$15, RR 1:3)
         self.auto_enabled = True
-        self.audit.log("auto_on", {})
-        return "✅ auto trading enabled"
+        self.risk_mode = "conservative"
+        self.strict_point_value_validation = False
+        self.require_protected_execution = True
+        self.risk.min_lot = 0.01
+        self.risk.max_lot = 0.01
+        self.risk.usd_stop_per_0_01_lot = 5.0
+        self.risk.rr_ratio = 3.0
+        self.audit.log("auto_on", {
+            "risk_mode": self.risk_mode,
+            "min_lot": self.risk.min_lot,
+            "max_lot": self.risk.max_lot,
+            "usd_stop_per_0_01_lot": self.risk.usd_stop_per_0_01_lot,
+            "rr_ratio": self.risk.rr_ratio,
+        })
+        return "✅ auto trading enabled | default=0.01 | SL$5 | TP$15 | RR 1:3"
 
     def _auto_off(self) -> str:
         self.auto_enabled = False
