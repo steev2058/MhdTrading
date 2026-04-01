@@ -14,15 +14,13 @@ class SimpleSignalStrategy(Strategy):
         if session not in ("asia", "london", "london_ny_overlap", "new_york"):
             return []
 
-        # softened but still safe thresholds
+        # ultra-soft thresholds (user request)
         side = ""
         ema_gap = abs(ema9 - ema21)
-        if ema9 == 0.0 and ema21 == 0.0:
-            return []
 
-        if (ema9 >= ema21 or ema_gap <= 0.08) and rsi7 >= 50.2:
+        if (ema9 >= ema21 or ema_gap <= 0.2) and rsi7 >= 50.0:
             side = "buy"
-        elif (ema9 <= ema21 or ema_gap <= 0.08) and rsi7 <= 49.8:
+        elif (ema9 <= ema21 or ema_gap <= 0.2) and rsi7 <= 50.0:
             side = "sell"
 
         if not side:

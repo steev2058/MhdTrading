@@ -669,9 +669,9 @@ class TradingRunner:
         ema9 = float(market.get('ema9', 0.0) or 0.0)
         ema21 = float(market.get('ema21', 0.0) or 0.0)
         rsi7 = float(market.get('rsi7', 50.0) or 50.0)
-        if ema9 > ema21 and rsi7 >= 49.8:
+        if ema9 >= ema21 and rsi7 >= 50.0:
             return "شراء"
-        if ema9 < ema21 and rsi7 <= 50.2:
+        if ema9 <= ema21 and rsi7 <= 50.0:
             return "بيع"
         return "محايد"
 
