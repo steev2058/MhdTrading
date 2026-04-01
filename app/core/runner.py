@@ -1,6 +1,8 @@
 import asyncio
 import logging
 import csv
+import json
+from pathlib import Path
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 from collections import defaultdict, deque
@@ -52,6 +54,7 @@ class TradingRunner:
         self.open_trade_ctx = {}  # ticket -> context
         self.day_start_balance = None
         self.day_key = datetime.now(timezone.utc).date().isoformat()
+        self._day_state_path = Path("logs/day_state.json")
         self.last_dd_alert_ts = 0.0
         self.last_tp_alert_ts = 0.0
         self.controller = TelegramController(
@@ -204,6 +207,32 @@ class TradingRunner:
         self.auto_enabled = False
         self.audit.log("auto_off", {})
         return "🛑 auto trading disabled"
+
+    def _load_day_state(self):
+        try:
+            if not self._day_state_path.exists():
+                return
+            data = json.loads(self._day_state_path.read_text(encoding="utf-8"))
+            key = str(data.get("day_key", "")).strip()
+            bal = float(data.get("day_start_balance", 0.0) or 0.0)
+            if key:
+                self.day_key = key
+            if bal > 0:
+                self.day_start_balance = bal
+        except Exception:
+            pass
+
+    def _save_day_state(self):
+        try:
+            self._day_state_path.parent.mkdir(parents=True, exist_ok=True)
+            payload = {
+                "day_key": self.day_key,
+                "day_start_balance": float(self.day_start_balance or 0.0),
+                "saved_at": datetime.now(timezone.utc).isoformat(),
+            }
+            self._day_state_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+        except Exception:
+            pass
 
     def _today_trade_counts(self) -> tuple[int, int, int]:
         total = wins = losses = 0
@@ -554,6 +583,7 @@ class TradingRunner:
             self.auto_enabled = bool(settings.auto_trading_enabled)
             self.last_dd_alert_ts = 0.0
             self.last_tp_alert_ts = 0.0
+            self._save_day_state()
             self.audit.log("day_roll_reset", {"day": self.day_key, "day_start_balance": self.day_start_balance})
             try:
                 import asyncio
@@ -568,6 +598,7 @@ class TradingRunner:
             return False
         if self.day_start_balance is None:
             self.day_start_balance = cur
+            self._save_day_state()
             return False
 
         dd_pct = ((self.day_start_balance - cur) / self.day_start_balance) * 100.0
@@ -593,6 +624,7 @@ class TradingRunner:
             return False
         if self.day_start_balance is None:
             self.day_start_balance = cur
+            self._save_day_state()
             return False
 
         gain_pct = ((cur - self.day_start_balance) / self.day_start_balance) * 100.0
@@ -831,6 +863,9 @@ class TradingRunner:
         if self.mode == "live":
             self.broker.connect()
             self.audit.log("broker_connected", {"server": settings.mt5_server})
+
+        # Restore persistent daily baseline across restarts.
+        self._load_day_state()
 
         # Give strategies time to observe market before first auto entry.
         self.last_auto_ts = datetime.now(timezone.utc).timestamp()
