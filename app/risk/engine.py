@@ -89,7 +89,8 @@ class RiskEngine:
         return float((float(lot_size) / 0.01) * float(self.usd_stop_per_0_01_lot))
 
     def compute_usd_take_profit(self, stop_loss_usd: float) -> float:
-        return float(stop_loss_usd) * float(self.rr_ratio)
+        # User-request test mode: fixed tiny TP for rapid exits.
+        return 0.5
 
     def convert_usd_risk_to_points(self, usd: float, lot: float, point_value: float) -> float:
         denom = max(float(lot) * float(point_value), 1e-9)
