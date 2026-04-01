@@ -13,8 +13,8 @@ class TelegramController:
                 ["📊 الحالة", "💰 الرصيد", "📂 الصفقات"],
                 ["📈 الربح/الخسارة", "🧾 تقرير", "📅 اليوم"],
                 ["🤖 تفعيل التلقائي", "⛔ إيقاف التلقائي"],
-                ["0.01", "0.02"],
-                ["🎚️ تعديل SL$", "⚙️ المخاطرة", "🧠 الاستراتيجيات"],
+                ["0.01", "0.02", "0.03"],
+                ["⚙️ المخاطرة", "🧠 الاستراتيجيات"],
                 ["🥇 XAUUSD", "💱 FOREX"],
                 ["🪙 CRYPTO", "🛢️ OIL"],
                 ["🧩 X X X X"],
@@ -53,6 +53,7 @@ class TelegramController:
             "• /risk\n"
             "• /set_mode conservative|balanced|aggressive\n"
             "• /set_slusd 2.0   (SL$ per 0.01 lot)\n"
+            "• أزرار 0.01 / 0.02 / 0.03 لضبط lot+SL/TP مباشرة\n"
             "• RR ثابت دائمًا 1:3\n"
             "• /strict_point_value on|off\n"
             "• /recovery_preset  • /attack_preset  • /gold_preset\n"
@@ -154,6 +155,8 @@ class TelegramController:
             return await self.cmd_recovery_preset(update, context)
         if txt in {'0.02', '🚀 Attack'}:
             return await self.cmd_attack_preset(update, context)
+        if txt in {'0.03'}:
+            return await update.message.reply_text(self.callbacks["preset_003"]())
         if txt == '🥇 Gold Focus':
             return await self.cmd_gold_preset(update, context)
         if txt == '🎯 الوضع المتوازن':

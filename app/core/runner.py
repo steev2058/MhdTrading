@@ -84,6 +84,7 @@ class TradingRunner:
                 "safe_preset": self._safe_preset,
                 "recovery_preset": self._recovery_preset,
                 "attack_preset": self._attack_preset,
+                "preset_003": self._preset_003,
                 "gold_preset": self._gold_preset,
             },
         )
@@ -384,6 +385,29 @@ class TradingRunner:
             "scalper": self.strategy_enabled.get("scalper"),
         })
         return "✅ وضع 0.02 مفعل | lot=0.02 | SL$10 | TP$30 | RR 1:3"
+
+    def _preset_003(self) -> str:
+        # 0.03 mode: fixed lot with SL/TP mapping 15/45 (RR 1:3)
+        self.risk_mode = "aggressive"
+        self.strict_point_value_validation = True
+        self.require_protected_execution = True
+        self.risk.min_lot = 0.03
+        self.risk.max_lot = 0.03
+        self.risk.usd_stop_per_0_01_lot = 5.0
+        self.risk.rr_ratio = 3.0
+        if "scalper" in self.strategy_enabled:
+            self.strategy_enabled["scalper"] = True
+        self.audit.log("preset_003", {
+            "risk_mode": self.risk_mode,
+            "strict_point_value_validation": self.strict_point_value_validation,
+            "require_protected_execution": self.require_protected_execution,
+            "min_lot": self.risk.min_lot,
+            "max_lot": self.risk.max_lot,
+            "usd_stop_per_0_01_lot": self.risk.usd_stop_per_0_01_lot,
+            "rr_ratio": self.risk.rr_ratio,
+            "scalper": self.strategy_enabled.get("scalper"),
+        })
+        return "✅ وضع 0.03 مفعل | lot=0.03 | SL$15 | TP$45 | RR 1:3"
 
     def _gold_preset(self) -> str:
         self.watch_symbols = ["XAUUSD.m"]
