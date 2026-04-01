@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import csv
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 from collections import defaultdict, deque
@@ -190,18 +191,45 @@ class TradingRunner:
         self.audit.log("auto_off", {})
         return "🛑 auto trading disabled"
 
+    def _today_trade_counts(self) -> tuple[int, int, int]:
+        total = wins = losses = 0
+        day_prefix = str(self.day_key)
+        try:
+            with self.journal.path.open("r", encoding="utf-8", newline="") as f:
+                reader = csv.DictReader(f)
+                for row in reader:
+                    ts = str(row.get("ts", ""))
+                    if not ts.startswith(day_prefix):
+                        continue
+                    if str(row.get("action", "")).strip().lower() != "open":
+                        continue
+                    total += 1
+                    ok_raw = str(row.get("ok", "")).strip().lower()
+                    if ok_raw == "true":
+                        wins += 1
+                    elif ok_raw == "false":
+                        losses += 1
+        except Exception:
+            pass
+        return total, wins, losses
+
     def _report(self) -> str:
         bal = self.broker.get_balance()
-        pnl = self.broker.get_pnl()
-        today = self._today()
+        cur_balance = float(bal.get("balance", 0.0) or 0.0)
+        cur_equity = float(bal.get("equity", cur_balance) or cur_balance)
+        currency = bal.get("currency", "USD")
+        base = float(self.day_start_balance or cur_balance)
+        pnl_today = cur_balance - base
+        pct_today = (pnl_today / base * 100.0) if base > 0 else 0.0
+        total_trades, wins, losses = self._today_trade_counts()
+
         return (
-            f"Daily Summary\n"
-            f"balance={bal.get('balance')} {bal.get('currency')}\n"
-            f"equity={bal.get('equity')}\n"
-            f"positions={pnl.get('positions')}\n"
-            f"open_pnl={pnl.get('open_pnl')}\n"
+            f"🧾 Daily Summary\n"
+            f"balance_start_day={base:.2f} {currency}\n"
+            f"equity_now={cur_equity:.2f} {currency}\n"
+            f"centers={total_trades} (win={wins} | loss={losses})\n"
             f"auto={self.auto_enabled} | risk_mode={self.risk_mode}\n"
-            f"{today}"
+            f"today pnl=${pnl_today:.2f} ({pct_today:.2f}%)"
         )
 
     def _symbols_text(self) -> str:
