@@ -15,7 +15,7 @@ class TelegramController:
                 ["🤖 تفعيل التلقائي", "⛔ إيقاف التلقائي"],
                 ["0.01", "0.02"],
                 ["🎚️ تعديل SL$", "⚙️ المخاطرة", "🧠 الاستراتيجيات"],
-                ["🥇 XAUUSD", "💱 FX MAJORS"],
+                ["🥇 XAUUSD", "💱 FOREX"],
                 ["🪙 CRYPTO", "🛢️ OIL"],
                 ["🧩 X X X X"],
                 ["🧭 الرموز", "ℹ️ المساعدة"],
@@ -64,7 +64,7 @@ class TelegramController:
             "• /symbols\n"
             "• /set_symbols XAUUSD.m,XAGUSD.m,USDCAD.m,GBPUSD.m,USDJPY.m,AUDJPY.m,AUDUSD.m,BTCUSD.m,ETHUSD.m\n"
             "• زر 🥇 XAUUSD: ذهب + فضة مقابل الدولار\n"
-            "• زر 💱 FX MAJORS: EURUSD + AUDUSD + EURGBP + USDJPY\n"
+            "• زر 💱 FOREX: EURUSD + AUDUSD + EURGBP + USDJPY\n"
             "• زر 🪙 CRYPTO: BTCUSD + ETHUSD\n"
             "• زر 🛢️ OIL: BRENT\n"
             "• زر 🧩 X X X X: كل الرموز المضافة (ذهب + فوركس + كريبتو + نفط)\n\n"
@@ -186,7 +186,7 @@ class TelegramController:
         if txt in {'🛢️ OIL', '🛢️ النفط'}:
             context.args = ['BRENT.m']
             return await self.cmd_set_symbols(update, context)
-        if txt in {'💱 FX MAJORS', '💱 Currency differences', '💱 FX Majors'}:
+        if txt in {'💱 FOREX', '💱 FX MAJORS', '💱 Currency differences', '💱 FX Majors'}:
             context.args = ['EURUSD.m,AUDUSD.m,EURGBP.m,USDJPY.m']
             return await self.cmd_set_symbols(update, context)
         if txt in {'🧩 X X X X', 'X X X X'}:
