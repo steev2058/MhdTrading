@@ -993,7 +993,7 @@ class TradingRunner:
                 else:
                     if now < float(self.loss_cooldown_until_ts or 0.0):
                         left = int(float(self.loss_cooldown_until_ts) - now)
-                        if (now - self.last_no_trade_notify_ts) >= 30:
+                        if (now - self.last_no_trade_notify_ts) >= 60:
                             self.last_no_trade_notify_ts = now
                             await self.notifier.send(f"⏸️ cooldown active after 2 losses: {max(left,0)}s left")
                         await asyncio.sleep(settings.tick_interval_seconds)
