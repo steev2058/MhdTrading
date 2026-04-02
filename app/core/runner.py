@@ -400,11 +400,13 @@ class TradingRunner:
 
     def _strategies(self) -> str:
         lines = ["strategies:"]
-        for s in self.strategies:
-            st = self.strategy_stats.get(s.name, {"wins": 0, "losses": 0, "n": 0})
-            en = self.strategy_enabled.get(s.name, True)
-            wr = (st["wins"] / st["n"] * 100.0) if st["n"] else 0.0
-            lines.append(f"- {s.name}: {'ON' if en else 'OFF'} | n={st['n']} | wr={wr:.1f}%")
+        st_sr = self.strategy_stats.get("sr_multitimeframe", {"wins": 0, "losses": 0, "n": 0})
+        wr_sr = (st_sr["wins"] / st_sr["n"] * 100.0) if st_sr["n"] else 0.0
+        lines.append(f"- normal_mode_sr_mtf(5m/15m/30m/1h/4h): {'ON' if self.auto_enabled else 'OFF'} | n={st_sr['n']} | wr={wr_sr:.1f}%")
+
+        st_scalp = self.strategy_stats.get("scalper", {"wins": 0, "losses": 0, "n": 0})
+        wr_scalp = (st_scalp["wins"] / st_scalp["n"] * 100.0) if st_scalp["n"] else 0.0
+        lines.append(f"- scalping_mode: {'ON' if self.scalping_mode_enabled else 'OFF'} | n={st_scalp['n']} | wr={wr_scalp:.1f}%")
         return "\n".join(lines)
 
     async def _auto_toggle_scalper(self, market: dict):
