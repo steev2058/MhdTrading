@@ -999,11 +999,19 @@ class TradingRunner:
                             if now < float(self.scalping_block_until_ts or 0.0):
                                 await asyncio.sleep(settings.tick_interval_seconds)
                                 continue
-                            if bool(market.get("is_noisy", False)) or bool(market.get("news_high_impact", False)):
+
+                            point_size = float(market.get("point_size", 0.0) or 0.0)
+                            last_price = float(market.get("last_price", 0.0) or 0.0)
+                            atr_pct = float(market.get("atr_pct", 0.0) or 0.0)
+                            est_move_points = ((atr_pct * last_price) / point_size) if (point_size > 0 and last_price > 0) else 0.0
+
+                            # User preference: allow scalping in ~2-point micro-range, but pause on news/high-liquidity spikes.
+                            high_liquidity_spike = est_move_points > 2.0
+                            if bool(market.get("news_high_impact", False)) or high_liquidity_spike:
                                 self.scalping_block_until_ts = now + 300
                                 if (now - self.last_no_trade_notify_ts) >= 30:
                                     self.last_no_trade_notify_ts = now
-                                    await self.notifier.send("⚠️ High volatility/news detected — حاول بعد 5 دقائق")
+                                    await self.notifier.send("⚠️ News/High liquidity detected — حاول بعد 5 دقائق")
                                 await asyncio.sleep(settings.tick_interval_seconds)
                                 continue
 
