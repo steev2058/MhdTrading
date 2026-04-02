@@ -958,6 +958,8 @@ class TradingRunner:
             return f"فترة التهدئة فعّالة (متبقي {left} ثانية)"
         if market.get('session') == 'off_hours':
             return "خارج جلسة التداول المحددة"
+        if self.auto_enabled and (not self.scalping_mode_enabled):
+            return "إشارة ICT غير مكتملة حالياً (Structure/Liquidity/OB/FVG/CHoCH)"
         ema9 = float(market.get('ema9', 0.0))
         ema21 = float(market.get('ema21', 0.0))
         rsi7 = float(market.get('rsi7', 50.0))
