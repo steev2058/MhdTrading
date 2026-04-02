@@ -49,6 +49,7 @@ class TradingRunner:
         self.scalping_mode_enabled = False
         self.scalping_block_until_ts = 0.0
         self.news_block_until_ts = 0.0
+        self.scalp_symbol_block_until_ts = {}
         self.watch_symbols = [s.strip() for s in str(settings.watch_symbols or '').split(',') if s.strip()]
         self.risk_mode = (settings.risk_mode or "balanced").lower().strip()
         # Fallback-safe by default: do not hard-block when broker point metadata is missing.
@@ -783,16 +784,19 @@ class TradingRunner:
                 pnl = float(c.get("last_profit", 0.0) or 0.0)
                 self.strategy_stats[st_name]["n"] += 1
                 outcome = "tp_hit" if pnl >= 0 else "sl_hit"
+                is_scalp_trade = bool(c.get("is_scalp", False))
                 if pnl >= 0:
                     self.strategy_stats[st_name]["wins"] += 1
-                    self.consecutive_losses = 0
+                    if not is_scalp_trade:
+                        self.consecutive_losses = 0
                 else:
                     self.strategy_stats[st_name]["losses"] += 1
-                    self.consecutive_losses += 1
-                    if self.consecutive_losses >= 2:
-                        self.loss_cooldown_until_ts = datetime.now(timezone.utc).timestamp() + 180
-                        self.consecutive_losses = 0
-                        await self.notifier.send("⏸️ Cooling down 3m after 2 consecutive losses")
+                    if not is_scalp_trade:
+                        self.consecutive_losses += 1
+                        if self.consecutive_losses >= 2:
+                            self.loss_cooldown_until_ts = datetime.now(timezone.utc).timestamp() + 180
+                            self.consecutive_losses = 0
+                            await self.notifier.send("⏸️ Cooling down 3m after 2 consecutive losses")
                 self.journal.append("close", {"ok": True, "comment": outcome}, symbol=str(c.get("symbol", "")), side="", lot="", ticket=t)
                 await self.notifier.send(f"✅ trade closed | #{t} strategy={st_name} pnl≈{pnl:.2f} | {outcome}")
 
@@ -991,7 +995,7 @@ class TradingRunner:
                 if self.paused:
                     pass
                 else:
-                    if now < float(self.loss_cooldown_until_ts or 0.0):
+                    if self.auto_enabled and now < float(self.loss_cooldown_until_ts or 0.0):
                         left = int(float(self.loss_cooldown_until_ts) - now)
                         if (now - self.last_no_trade_notify_ts) >= 60:
                             self.last_no_trade_notify_ts = now
@@ -1007,9 +1011,10 @@ class TradingRunner:
                             await self.notifier.send(f"🚫 trade rejected by risk engine: {reason}")
                     else:
                         market = self._build_market_context()
+                        primary_symbol = (self.watch_symbols[0] if self.watch_symbols else settings.auto_default_symbol)
 
-                        # Scalping-only protection on news/high-liquidity candles.
-                        scalping_news_blocked = now < float(self.news_block_until_ts or 0.0)
+                        # Scalping-only protection per selected symbol.
+                        scalping_news_blocked = now < float(self.scalp_symbol_block_until_ts.get(primary_symbol, 0.0) or 0.0)
 
                         point_size = float(market.get("point_size", 0.0) or 0.0)
                         last_price = float(market.get("last_price", 0.0) or 0.0)
@@ -1029,11 +1034,11 @@ class TradingRunner:
                                 await asyncio.sleep(settings.tick_interval_seconds)
                                 continue
                         if self.scalping_mode_enabled and (bool(market.get("news_high_impact", False)) or high_liquidity_spike):
-                            self.news_block_until_ts = now + 120
+                            self.scalp_symbol_block_until_ts[primary_symbol] = now + 120
                             scalping_news_blocked = True
                             if (now - self.last_no_trade_notify_ts) >= 30:
                                 self.last_no_trade_notify_ts = now
-                                await self.notifier.send("⚠️ تنبيه تداول\nسبب الإيقاف: خبر قوي أو سيولة عالية\n⏳ التوقف المؤقت: دقيقتين\n🔁 تم إيقاف السكالب فقط مؤقتًا")
+                                await self.notifier.send(f"⚠️ تنبيه سكالب ({primary_symbol})\nسبب الإيقاف: خبر قوي أو سيولة عالية\n⏳ التوقف المؤقت: دقيقتين")
 
                         if self.scalping_mode_enabled and now < float(self.scalping_block_until_ts or 0.0):
                             await asyncio.sleep(settings.tick_interval_seconds)
@@ -1055,7 +1060,10 @@ class TradingRunner:
                             has_normal_open = any(not bool(self.open_trade_ctx.get(int(pp.get("ticket", 0) or 0), {}).get("is_scalp", False)) for pp in positions)
                             can_open_any = (now - self.last_auto_ts) >= effective_cooldown and (len(positions) == 0 or (self.auto_enabled and self.scalping_mode_enabled and len(positions) < 2))
                             if can_open_any:
-                                watch_symbols = self.watch_symbols or [settings.auto_default_symbol]
+                                if self.scalping_mode_enabled and not self.auto_enabled:
+                                    watch_symbols = [(self.watch_symbols[0] if self.watch_symbols else settings.auto_default_symbol)]
+                                else:
+                                    watch_symbols = self.watch_symbols or [settings.auto_default_symbol]
 
                                 dexter_ok = check_dexter_health()
                                 committee_ok = check_tradingagents_health()
