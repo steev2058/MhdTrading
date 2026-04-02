@@ -400,9 +400,9 @@ class TradingRunner:
 
     def _strategies(self) -> str:
         lines = ["strategies:"]
-        st_sr = self.strategy_stats.get("sr_multitimeframe", {"wins": 0, "losses": 0, "n": 0})
+        st_sr = self.strategy_stats.get("ict_concepts", {"wins": 0, "losses": 0, "n": 0})
         wr_sr = (st_sr["wins"] / st_sr["n"] * 100.0) if st_sr["n"] else 0.0
-        lines.append(f"- normal_mode_sr_mtf(5m/15m/30m/1h/4h): {'ON' if self.auto_enabled else 'OFF'} | n={st_sr['n']} | wr={wr_sr:.1f}%")
+        lines.append(f"- normal_mode_ict: {'ON' if self.auto_enabled else 'OFF'} | n={st_sr['n']} | wr={wr_sr:.1f}%")
 
         st_scalp = self.strategy_stats.get("scalper", {"wins": 0, "losses": 0, "n": 0})
         wr_scalp = (st_scalp["wins"] / st_scalp["n"] * 100.0) if st_scalp["n"] else 0.0
@@ -837,41 +837,82 @@ class TradingRunner:
         support = lows[min(len(lows) - 1, int(len(lows) * 0.2))]
         return support, resistance
 
-    def _sr_multitimeframe_signal(self, symbol: str) -> tuple[str, float, dict]:
+    def _ict_concepts_signal(self, symbol: str) -> tuple[str, float, dict]:
         series = list(self.price_history.get(symbol, []))
-        if len(series) < 80:
+        if len(series) < 120:
             return "hold", 0.0, {}
+
+        now_sy = datetime.now(ZoneInfo("Asia/Damascus"))
+        hhmm = now_sy.hour * 60 + now_sy.minute
+        in_killzone = (120 <= hhmm < 540) or (600 <= hhmm < 840) or (900 <= hhmm < 1320)
+        if not in_killzone:
+            return "hold", 0.0, {"reason": "outside_killzone"}
+
+        c1 = self._build_candles_from_prices(series, chunk=1)
+        c5 = self._build_candles_from_prices(series, chunk=5)
+        c15 = self._build_candles_from_prices(series, chunk=15)
+        c60 = self._build_candles_from_prices(series, chunk=60)
+        c240 = self._build_candles_from_prices(series, chunk=240)
+
+        if len(c5) < 12 or len(c15) < 12 or len(c60) < 8 or len(c240) < 4:
+            return "hold", 0.0, {"reason": "insufficient_tf_data"}
+
+        # Market structure (4H/H1 proxy for Daily+4H)
+        h4_trend_up = c240[-1]["close"] > c240[-2]["high"]
+        h4_trend_down = c240[-1]["close"] < c240[-2]["low"]
+        h1_trend_up = c60[-1]["close"] > c60[-2]["high"]
+        h1_trend_down = c60[-1]["close"] < c60[-2]["low"]
+
+        # Liquidity zones (equal highs/lows approximation)
+        recent_h1_high = max(x["high"] for x in c60[-8:])
+        recent_h1_low = min(x["low"] for x in c60[-8:])
         last = float(series[-1])
-        if last <= 0:
-            return "hold", 0.0, {}
+        liq_hit_sell = abs(last - recent_h1_high) <= max(last * 0.0003, 0.01)
+        liq_hit_buy = abs(last - recent_h1_low) <= max(last * 0.0003, 0.01)
 
-        tf_chunks = {"m5": 5, "m15": 15, "m30": 30, "h1": 60, "h4": 240}
-        levels = {}
-        supports, resistances = [], []
-        for tf, chunk in tf_chunks.items():
-            candles = self._build_candles_from_prices(series, chunk=chunk)
-            s, r = self._sr_level_from_candles(candles[-80:])
-            if s > 0 and r > 0:
-                levels[tf] = {"support": s, "resistance": r}
-                supports.append(s)
-                resistances.append(r)
+        # POI / Order Block proxy (last opposite candle on m15 before impulse)
+        last_m15 = c15[-6:]
+        ob_buy = min(x["low"] for x in last_m15 if x["close"] < x["open"]) if any(x["close"] < x["open"] for x in last_m15) else 0.0
+        ob_sell = max(x["high"] for x in last_m15 if x["close"] > x["open"]) if any(x["close"] > x["open"] for x in last_m15) else 0.0
 
-        if not supports or not resistances:
-            return "hold", 0.0, {}
+        # FVG proxy on m5/m15
+        fvg_bull = (c5[-3]["high"] < c5[-1]["low"]) or (c15[-3]["high"] < c15[-1]["low"])
+        fvg_bear = (c5[-3]["low"] > c5[-1]["high"]) or (c15[-3]["low"] > c15[-1]["high"])
 
-        support = sum(supports) / len(supports)
-        resistance = sum(resistances) / len(resistances)
-        band = max(abs(resistance - support), last * 0.001)
-        near_support = abs(last - support) <= (band * 0.2)
-        near_resistance = abs(last - resistance) <= (band * 0.2)
+        # CHoCH / MSS proxy on 1m/5m
+        choch_up = c1[-1]["close"] > max(x["high"] for x in c1[-8:-1]) and c5[-1]["close"] > c5[-2]["high"]
+        choch_down = c1[-1]["close"] < min(x["low"] for x in c1[-8:-1]) and c5[-1]["close"] < c5[-2]["low"]
 
-        if near_support and not near_resistance:
-            conf = max(0.55, 1.0 - (abs(last - support) / max(band * 0.2, 1e-9)))
-            return "buy", float(min(conf, 0.9)), {"support": support, "resistance": resistance, "levels": levels}
-        if near_resistance and not near_support:
-            conf = max(0.55, 1.0 - (abs(last - resistance) / max(band * 0.2, 1e-9)))
-            return "sell", float(min(conf, 0.9)), {"support": support, "resistance": resistance, "levels": levels}
-        return "hold", 0.0, {"support": support, "resistance": resistance, "levels": levels}
+        buy_score = 0
+        sell_score = 0
+        if h4_trend_up or h1_trend_up:
+            buy_score += 1
+        if h4_trend_down or h1_trend_down:
+            sell_score += 1
+        if liq_hit_buy:
+            buy_score += 1
+        if liq_hit_sell:
+            sell_score += 1
+        if ob_buy > 0 and last <= ob_buy * 1.001:
+            buy_score += 1
+        if ob_sell > 0 and last >= ob_sell * 0.999:
+            sell_score += 1
+        if fvg_bull:
+            buy_score += 1
+        if fvg_bear:
+            sell_score += 1
+        if choch_up:
+            buy_score += 2
+        if choch_down:
+            sell_score += 2
+
+        if buy_score >= 4 and buy_score > sell_score:
+            conf = min(0.9, 0.55 + (buy_score - 4) * 0.08)
+            return "buy", conf, {"buy_score": buy_score, "sell_score": sell_score}
+        if sell_score >= 4 and sell_score > buy_score:
+            conf = min(0.9, 0.55 + (sell_score - 4) * 0.08)
+            return "sell", conf, {"buy_score": buy_score, "sell_score": sell_score}
+        return "hold", 0.0, {"buy_score": buy_score, "sell_score": sell_score}
 
     def _validate_symbol_valuation(self, market: dict, symbol: str) -> tuple[bool, str]:
         return self.risk.validate_symbol_valuation(
@@ -1140,9 +1181,9 @@ class TradingRunner:
                                 for sym in watch_symbols:
                                     chosen_market = self._build_market_context(sym)
 
-                                    # Normal mode override (user request): support/resistance only on 5m/15m/30m/1h/4h.
+                                    # Normal mode override (user request): ICT concepts pipeline.
                                     if self.auto_enabled and (not self.scalping_mode_enabled):
-                                        sr_side, sr_conf, sr_meta = self._sr_multitimeframe_signal(sym)
+                                        sr_side, sr_conf, sr_meta = self._ict_concepts_signal(sym)
                                         if sr_side in {"buy", "sell"}:
                                             sr_decision = type("D", (), {"final_action": sr_side.upper(), "symbol": sym})()
                                             risk_result = self.risk.build_execution_intent(
@@ -1164,13 +1205,13 @@ class TradingRunner:
 
                                             intent = risk_result.intent
                                             res = self._execute_intent_with_protection(intent, chosen_market)
-                                            self.audit.log("auto_open_sr", {"symbol": sym, "confidence": sr_conf, "meta": sr_meta, "intent": intent.model_dump(), "result": res})
+                                            self.audit.log("auto_open_ict", {"symbol": sym, "confidence": sr_conf, "meta": sr_meta, "intent": intent.model_dump(), "result": res})
                                             self.last_auto_ts = now
                                             traded = bool(res.get("success"))
                                             if traded:
                                                 if res.get("ticket_id") and self.mode == "live":
                                                     self.open_trade_ctx[int(res.get("ticket_id"))] = {
-                                                        "strategy": "sr_multitimeframe",
+                                                        "strategy": "ict_concepts",
                                                         "risk_usd": float(intent.stop_loss_usd),
                                                         "reward_usd": float(intent.take_profit_usd),
                                                         "sl_points": float(res.get("stop_loss_points", 0.0) or 0.0),
@@ -1185,7 +1226,7 @@ class TradingRunner:
                                                         "last_profit": 0.0,
                                                         "is_scalp": False,
                                                     }
-                                                await self.notifier.send(f"✅ EXECUTED {sym} {intent.action} | SR-MTF | lot={intent.lot_size} | SL=${intent.stop_loss_usd:.2f} | TP=${intent.take_profit_usd:.2f} | conf={sr_conf:.2f} | ticket={res.get('ticket_id')}")
+                                                await self.notifier.send(f"✅ EXECUTED {sym} {intent.action} | ICT | lot={intent.lot_size} | SL=${intent.stop_loss_usd:.2f} | TP=${intent.take_profit_usd:.2f} | conf={sr_conf:.2f} | ticket={res.get('ticket_id')}")
                                                 break
                                         continue
 
