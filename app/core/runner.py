@@ -1184,8 +1184,8 @@ class TradingRunner:
                                 for sym in watch_symbols:
                                     chosen_market = self._build_market_context(sym)
 
-                                    # Normal mode override (user request): ICT concepts pipeline.
-                                    if self.auto_enabled and (not self.scalping_mode_enabled):
+                                    # Normal mode: ICT concepts pipeline only (always when auto is ON).
+                                    if self.auto_enabled and (not has_normal_open):
                                         sr_side, sr_conf, sr_meta = self._ict_concepts_signal(sym)
                                         if sr_side in {"buy", "sell"}:
                                             sr_decision = type("D", (), {"final_action": sr_side.upper(), "symbol": sym})()
@@ -1237,6 +1237,9 @@ class TradingRunner:
                                     if (not settings.dexter_enabled) and (not settings.trading_agents_enabled):
                                         local_best = None
                                         for st in active:
+                                            # Hard rule: when auto is ON, normal entries must come from ICT only.
+                                            if self.auto_enabled and st.name != "scalper":
+                                                continue
                                             sigs = await st.generate(chosen_market)
                                             if not sigs:
                                                 continue
