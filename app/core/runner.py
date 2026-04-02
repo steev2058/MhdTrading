@@ -841,8 +841,9 @@ class TradingRunner:
             return "الوضع ليس حي (Live)"
         if positions_count > 0:
             return f"يوجد صفقات مفتوحة حالياً ({positions_count})"
-        if (now_ts - self.last_auto_ts) < settings.auto_cooldown_seconds:
-            left = int(settings.auto_cooldown_seconds - (now_ts - self.last_auto_ts))
+        effective_cooldown = 0 if self.scalping_mode_enabled else settings.auto_cooldown_seconds
+        if (now_ts - self.last_auto_ts) < effective_cooldown:
+            left = int(effective_cooldown - (now_ts - self.last_auto_ts))
             return f"فترة التهدئة فعّالة (متبقي {left} ثانية)"
         if market.get('session') == 'off_hours':
             return "خارج جلسة التداول المحددة"
@@ -1005,8 +1006,9 @@ class TradingRunner:
                             atr_pct = float(market.get("atr_pct", 0.0) or 0.0)
                             est_move_points = ((atr_pct * last_price) / point_size) if (point_size > 0 and last_price > 0) else 0.0
 
-                            # User preference: allow scalping in ~2-point micro-range, but pause on news/high-liquidity spikes.
-                            high_liquidity_spike = est_move_points > 2.0
+                            # Fast scalping mode: no 2-point micro-range restriction.
+                            # Pause only on explicit news or very strong liquidity spike.
+                            high_liquidity_spike = est_move_points > 25.0
                             if bool(market.get("news_high_impact", False)) or high_liquidity_spike:
                                 self.scalping_block_until_ts = now + 120
                                 if (now - self.last_no_trade_notify_ts) >= 30:
@@ -1025,7 +1027,8 @@ class TradingRunner:
                         if self.auto_enabled:
                             traded = False
                             chosen_market = market
-                            if len(positions) == 0 and (now - self.last_auto_ts) >= settings.auto_cooldown_seconds:
+                            effective_cooldown = 0 if self.scalping_mode_enabled else settings.auto_cooldown_seconds
+                            if len(positions) == 0 and (now - self.last_auto_ts) >= effective_cooldown:
                                 watch_symbols = self.watch_symbols or [settings.auto_default_symbol]
 
                                 dexter_ok = check_dexter_health()
