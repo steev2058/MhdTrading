@@ -823,6 +823,54 @@ class TradingRunner:
             candles.append({"open": c[0], "high": max(c), "low": min(c), "close": c[-1]})
         return candles
 
+    def _sr_level_from_candles(self, candles: list[dict]) -> tuple[float, float]:
+        if not candles:
+            return 0.0, 0.0
+        highs = sorted(float(c.get("high", 0.0) or 0.0) for c in candles if float(c.get("high", 0.0) or 0.0) > 0)
+        lows = sorted(float(c.get("low", 0.0) or 0.0) for c in candles if float(c.get("low", 0.0) or 0.0) > 0)
+        if not highs or not lows:
+            return 0.0, 0.0
+        # robust levels (avoid single wick noise)
+        resistance = highs[max(0, int(len(highs) * 0.8) - 1)]
+        support = lows[min(len(lows) - 1, int(len(lows) * 0.2))]
+        return support, resistance
+
+    def _sr_multitimeframe_signal(self, symbol: str) -> tuple[str, float, dict]:
+        series = list(self.price_history.get(symbol, []))
+        if len(series) < 80:
+            return "hold", 0.0, {}
+        last = float(series[-1])
+        if last <= 0:
+            return "hold", 0.0, {}
+
+        tf_chunks = {"m5": 5, "m15": 15, "m30": 30, "h1": 60, "h4": 240}
+        levels = {}
+        supports, resistances = [], []
+        for tf, chunk in tf_chunks.items():
+            candles = self._build_candles_from_prices(series, chunk=chunk)
+            s, r = self._sr_level_from_candles(candles[-80:])
+            if s > 0 and r > 0:
+                levels[tf] = {"support": s, "resistance": r}
+                supports.append(s)
+                resistances.append(r)
+
+        if not supports or not resistances:
+            return "hold", 0.0, {}
+
+        support = sum(supports) / len(supports)
+        resistance = sum(resistances) / len(resistances)
+        band = max(abs(resistance - support), last * 0.001)
+        near_support = abs(last - support) <= (band * 0.2)
+        near_resistance = abs(last - resistance) <= (band * 0.2)
+
+        if near_support and not near_resistance:
+            conf = max(0.55, 1.0 - (abs(last - support) / max(band * 0.2, 1e-9)))
+            return "buy", float(min(conf, 0.9)), {"support": support, "resistance": resistance, "levels": levels}
+        if near_resistance and not near_support:
+            conf = max(0.55, 1.0 - (abs(last - resistance) / max(band * 0.2, 1e-9)))
+            return "sell", float(min(conf, 0.9)), {"support": support, "resistance": resistance, "levels": levels}
+        return "hold", 0.0, {"support": support, "resistance": resistance, "levels": levels}
+
     def _validate_symbol_valuation(self, market: dict, symbol: str) -> tuple[bool, str]:
         return self.risk.validate_symbol_valuation(
             {
@@ -1089,6 +1137,55 @@ class TradingRunner:
 
                                 for sym in watch_symbols:
                                     chosen_market = self._build_market_context(sym)
+
+                                    # Normal mode override (user request): support/resistance only on 5m/15m/30m/1h/4h.
+                                    if self.auto_enabled and (not self.scalping_mode_enabled):
+                                        sr_side, sr_conf, sr_meta = self._sr_multitimeframe_signal(sym)
+                                        if sr_side in {"buy", "sell"}:
+                                            sr_decision = type("D", (), {"final_action": sr_side.upper(), "symbol": sym})()
+                                            risk_result = self.risk.build_execution_intent(
+                                                account_state=bal,
+                                                symbol_state={
+                                                    "symbol": sym,
+                                                    "point_value": chosen_market.get("point_value", 0.0),
+                                                    "point_size": chosen_market.get("point_size", 0.0),
+                                                },
+                                                unified_decision=sr_decision,
+                                                mode=self.mode,
+                                                risk_mode=self.risk_mode,
+                                                strict_point_value_validation=self.strict_point_value_validation,
+                                                risk_percent_override=float(settings.risk_percent_per_trade),
+                                            )
+                                            if not risk_result.ok or not risk_result.intent:
+                                                self.audit.log("risk_intent_block_sr", {"symbol": sym, "reason": risk_result.reason})
+                                                continue
+
+                                            intent = risk_result.intent
+                                            res = self._execute_intent_with_protection(intent, chosen_market)
+                                            self.audit.log("auto_open_sr", {"symbol": sym, "confidence": sr_conf, "meta": sr_meta, "intent": intent.model_dump(), "result": res})
+                                            self.last_auto_ts = now
+                                            traded = bool(res.get("success"))
+                                            if traded:
+                                                if res.get("ticket_id") and self.mode == "live":
+                                                    self.open_trade_ctx[int(res.get("ticket_id"))] = {
+                                                        "strategy": "sr_multitimeframe",
+                                                        "risk_usd": float(intent.stop_loss_usd),
+                                                        "reward_usd": float(intent.take_profit_usd),
+                                                        "sl_points": float(res.get("stop_loss_points", 0.0) or 0.0),
+                                                        "tp_points": float(res.get("take_profit_points", 0.0) or 0.0),
+                                                        "volume": float(intent.lot_size),
+                                                        "symbol": sym,
+                                                        "breakeven_done": False,
+                                                        "profit_lock_done": False,
+                                                        "profit_lock_stage": 0,
+                                                        "partial_done": False,
+                                                        "trailing_announced": False,
+                                                        "last_profit": 0.0,
+                                                        "is_scalp": False,
+                                                    }
+                                                await self.notifier.send(f"✅ EXECUTED {sym} {intent.action} | SR-MTF | lot={intent.lot_size} | SL=${intent.stop_loss_usd:.2f} | TP=${intent.take_profit_usd:.2f} | conf={sr_conf:.2f} | ticket={res.get('ticket_id')}")
+                                                break
+                                        continue
 
                                     # backward-compatible local strategy path when external agents disabled
                                     if (not settings.dexter_enabled) and (not settings.trading_agents_enabled):
