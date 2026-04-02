@@ -1158,6 +1158,9 @@ class TradingRunner:
                         self.audit.log("regime", {"active": regime.active_strategy_names, "weights": regime.weights})
 
                         active = [s for s in self.strategies if s.name in regime.active_strategy_names and self.strategy_enabled.get(s.name, True)]
+                        # Scalping-only mode: ignore normal session gating and keep scalper scanning always.
+                        if self.scalping_mode_enabled and (not self.auto_enabled):
+                            active = [s for s in self.strategies if s.name == "scalper" and self.strategy_enabled.get("scalper", True)]
 
                         # auto execution with strategy competition by confidence * regime weight
                         trading_enabled = bool(self.auto_enabled or self.scalping_mode_enabled)
