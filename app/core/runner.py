@@ -1014,7 +1014,7 @@ class TradingRunner:
                             self.news_block_until_ts = now + 120
                             if (now - self.last_no_trade_notify_ts) >= 30:
                                 self.last_no_trade_notify_ts = now
-                                await self.notifier.send("⚠️ شموع خبر/سيولة قوية — حاول بعد دقيقتين")
+                                await self.notifier.send("⚠️ تنبيه تداول\nسبب الإيقاف: خبر قوي أو سيولة عالية\n⏳ التوقف المؤقت: دقيقتين\n🔁 بعدها سيعود التداول تلقائيًا")
                             await asyncio.sleep(settings.tick_interval_seconds)
                             continue
 
