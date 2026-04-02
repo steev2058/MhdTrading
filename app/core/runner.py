@@ -1083,6 +1083,15 @@ class TradingRunner:
 
                                         _, st_name, sig = local_best
                                         is_scalp_candidate = (st_name == "scalper") and self.scalping_mode_enabled
+
+                                        # Mode gating:
+                                        # - scalping only (auto OFF): allow scalper entries only.
+                                        # - normal only (scalping OFF): allow normal entries only.
+                                        if self.scalping_mode_enabled and (not self.auto_enabled) and (not is_scalp_candidate):
+                                            continue
+                                        if self.auto_enabled and (not self.scalping_mode_enabled) and is_scalp_candidate:
+                                            continue
+
                                         if is_scalp_candidate and (has_scalp_open or scalping_news_blocked):
                                             continue
                                         if (not is_scalp_candidate) and has_normal_open:
@@ -1144,6 +1153,10 @@ class TradingRunner:
                                             )
                                             break
                                         await self.notifier.send(f"🚫 trade rejected by execution/risk path | {res.get('reason')}")
+                                        continue
+
+                                    # In scalping-only mode, skip external consensus (normal path).
+                                    if self.scalping_mode_enabled and (not self.auto_enabled):
                                         continue
 
                                     ticks = self.broker.get_ticks() or {}
