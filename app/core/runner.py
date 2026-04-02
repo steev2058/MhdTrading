@@ -706,16 +706,12 @@ class TradingRunner:
 
                 tp_points = abs(tp_price - entry) / ps if (entry > 0 and tp_price > 0 and ps > 0) else 0.0
 
-                # MT5 manual quick mode: virtual TP threshold $2 (no fixed TP order), close at market when reached/exceeded.
                 manual_mt5_quick = False
-                if tp_price <= 0 and entry > 0 and pv > 0 and ps > 0 and vol > 0:
-                    manual_mt5_quick = True
-                    self.audit.log("manual_mt5_virtual_tp2", {"ticket": ticket, "symbol": str(p.get("symbol", "")), "tp_usd": 2.0})
 
                 ctx = {
                     "strategy": "recovered_open",
                     "risk_usd": float(risk_usd),
-                    "reward_usd": float(2.0 if manual_mt5_quick else max(risk_usd * 3.0, 0.0)),
+                    "reward_usd": float(max(risk_usd * 3.0, 0.0)),
                     "sl_points": float(sl_points),
                     "tp_points": float(tp_points),
                     "volume": float(vol),
@@ -727,7 +723,6 @@ class TradingRunner:
                     "trailing_announced": False,
                     "last_profit": float(p.get("profit", 0.0) or 0.0),
                     "is_scalp": False,
-                    "manual_mt5_quick": bool(manual_mt5_quick),
                 }
                 self.open_trade_ctx[ticket] = ctx
             profit = float(p.get("profit", 0.0) or 0.0)
@@ -743,14 +738,6 @@ class TradingRunner:
                         await self.notifier.send(f"⚡ scalp quick take | #{ticket} profit≈${profit:.2f}")
                     continue
 
-            # MT5 manual quick mode: close at market once profit >= virtual TP ($2), may capture higher than 2 on fast move.
-            if bool(ctx.get("manual_mt5_quick", False)):
-                manual_target = float(ctx.get("reward_usd", 2.0) or 2.0)
-                if profit >= manual_target:
-                    close_res = self.broker.close_ticket(ticket)
-                    if close_res.get("ok"):
-                        await self.notifier.send(f"⚡ manual quick take | #{ticket} profit≈${profit:.2f}")
-                    continue
 
             # Staged profit lock (user request):
             # +$7 -> SL +$1, +$10 -> SL +$3, +$12 -> SL +$5
