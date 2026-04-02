@@ -960,11 +960,7 @@ class TradingRunner:
             return "خارج جلسة التداول المحددة"
         if self.auto_enabled and (not self.scalping_mode_enabled):
             return "إشارة ICT غير مكتملة حالياً (Structure/Liquidity/OB/FVG/CHoCH)"
-        ema9 = float(market.get('ema9', 0.0))
-        ema21 = float(market.get('ema21', 0.0))
-        rsi7 = float(market.get('rsi7', 50.0))
-        side_lbl = self._expected_side_label(market)
-        return f"الإشارة غير مكتملة الشروط | الاتجاه المتوقع: {side_lbl} (EMA9={ema9:.2f}, EMA21={ema21:.2f}, RSI7={rsi7:.2f})"
+        return "لا توجد إشارة ICT/Scalp مكتملة حالياً"
 
     def _build_market_context(self, symbol_override: str | None = None) -> dict:
         try:
