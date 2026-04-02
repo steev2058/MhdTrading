@@ -1026,10 +1026,10 @@ class TradingRunner:
                             bid = float(market.get("bid", 0.0) or 0.0)
                             ask = float(market.get("ask", 0.0) or 0.0)
                             spread_points = ((ask - bid) / point_size) if (point_size > 0 and ask > 0 and bid > 0) else 0.0
-                            if spread_points > 30.0:
+                            if spread_points > 31.0:
                                 if (now - self.last_no_trade_notify_ts) >= 30:
                                     self.last_no_trade_notify_ts = now
-                                    await self.notifier.send(f"⚠️ تنبيه سبريد السكالب: السبريد {spread_points:.1f} > 30 نقطة، تم منع الدخول")
+                                    await self.notifier.send(f"⚠️ تنبيه سبريد السكالب: السبريد {spread_points:.1f} > 31 نقطة، تم منع الدخول")
                                 await asyncio.sleep(settings.tick_interval_seconds)
                                 continue
                         if bool(market.get("news_high_impact", False)) or high_liquidity_spike:
