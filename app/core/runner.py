@@ -48,6 +48,7 @@ class TradingRunner:
         self.loss_cooldown_until_ts = 0.0
         self.scalping_mode_enabled = False
         self.scalping_block_until_ts = 0.0
+        self.news_block_until_ts = 0.0
         self.watch_symbols = [s.strip() for s in str(settings.watch_symbols or '').split(',') if s.strip()]
         self.risk_mode = (settings.risk_mode or "balanced").lower().strip()
         # Fallback-safe by default: do not hard-block when broker point metadata is missing.
@@ -193,6 +194,8 @@ class TradingRunner:
     def _auto_on(self) -> str:
         # When enabling auto, default to 0.01 profile (SL$5 / TP$15, RR 1:3)
         self.auto_enabled = True
+        self.scalping_mode_enabled = False
+        self.risk.scalping_mode = False
         self.risk_mode = "conservative"
         self.strict_point_value_validation = False
         self.require_protected_execution = True
@@ -216,6 +219,7 @@ class TradingRunner:
 
     def _scalp_on(self) -> str:
         self.scalping_mode_enabled = True
+        self.auto_enabled = False
         self.risk.scalping_mode = True
         self.risk.scalping_tp_usd = 1.0
         self.risk.min_lot = 0.08
@@ -996,26 +1000,27 @@ class TradingRunner:
                     else:
                         market = self._build_market_context()
 
-                        if self.scalping_mode_enabled:
-                            if now < float(self.scalping_block_until_ts or 0.0):
-                                await asyncio.sleep(settings.tick_interval_seconds)
-                                continue
+                        # Global protection on news/high-liquidity candles: block both normal+scalping.
+                        if now < float(self.news_block_until_ts or 0.0):
+                            await asyncio.sleep(settings.tick_interval_seconds)
+                            continue
 
-                            point_size = float(market.get("point_size", 0.0) or 0.0)
-                            last_price = float(market.get("last_price", 0.0) or 0.0)
-                            atr_pct = float(market.get("atr_pct", 0.0) or 0.0)
-                            est_move_points = ((atr_pct * last_price) / point_size) if (point_size > 0 and last_price > 0) else 0.0
+                        point_size = float(market.get("point_size", 0.0) or 0.0)
+                        last_price = float(market.get("last_price", 0.0) or 0.0)
+                        atr_pct = float(market.get("atr_pct", 0.0) or 0.0)
+                        est_move_points = ((atr_pct * last_price) / point_size) if (point_size > 0 and last_price > 0) else 0.0
+                        high_liquidity_spike = est_move_points > 25.0
+                        if bool(market.get("news_high_impact", False)) or high_liquidity_spike:
+                            self.news_block_until_ts = now + 120
+                            if (now - self.last_no_trade_notify_ts) >= 30:
+                                self.last_no_trade_notify_ts = now
+                                await self.notifier.send("⚠️ شموع خبر/سيولة قوية — حاول بعد دقيقتين")
+                            await asyncio.sleep(settings.tick_interval_seconds)
+                            continue
 
-                            # Fast scalping mode: no 2-point micro-range restriction.
-                            # Pause only on explicit news or very strong liquidity spike.
-                            high_liquidity_spike = est_move_points > 25.0
-                            if bool(market.get("news_high_impact", False)) or high_liquidity_spike:
-                                self.scalping_block_until_ts = now + 120
-                                if (now - self.last_no_trade_notify_ts) >= 30:
-                                    self.last_no_trade_notify_ts = now
-                                    await self.notifier.send("⚠️ News/High liquidity detected — حاول بعد دقيقتين")
-                                await asyncio.sleep(settings.tick_interval_seconds)
-                                continue
+                        if self.scalping_mode_enabled and now < float(self.scalping_block_until_ts or 0.0):
+                            await asyncio.sleep(settings.tick_interval_seconds)
+                            continue
 
                         await self._auto_toggle_scalper(market)
                         regime = self.regime.select(market, self.strategies)
@@ -1024,7 +1029,8 @@ class TradingRunner:
                         active = [s for s in self.strategies if s.name in regime.active_strategy_names and self.strategy_enabled.get(s.name, True)]
 
                         # auto execution with strategy competition by confidence * regime weight
-                        if self.auto_enabled:
+                        trading_enabled = bool(self.auto_enabled or self.scalping_mode_enabled)
+                        if trading_enabled:
                             traded = False
                             chosen_market = market
                             effective_cooldown = 0 if self.scalping_mode_enabled else settings.auto_cooldown_seconds
