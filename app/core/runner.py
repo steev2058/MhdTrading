@@ -177,23 +177,9 @@ class TradingRunner:
         return f"close_all result: {res}"
 
     def _open_order(self, symbol: str, side: str, lot: float) -> str:
-        # Manual quick-scalp mode (user request): TP +$2, no SL.
         res = self.broker.open_order(symbol, side, lot)
-        ticket = int(res.get("ticket") or res.get("ticket_id") or res.get("order") or 0)
-
-        if res.get("ok") and ticket > 0:
-            specs = self.broker.get_symbol_specs(symbol)
-            pv = float(specs.get("point_value", 0.0) or 0.0)
-            if pv > 0 and float(lot) > 0:
-                tp_points = self.risk.convert_usd_risk_to_points(2.0, float(lot), pv)
-                prot = self.broker.set_sl_tp_by_points(ticket=ticket, symbol=symbol, side=side, sl_points=0.0, tp_points=float(tp_points))
-                self.audit.log("control_open_manual_scalp_protection", {"ticket": ticket, "symbol": symbol, "lot": lot, "tp_usd": 2.0, "sl": 0.0, "result": prot})
-                res = {**res, "manual_tp_usd": 2.0, "manual_sl_usd": 0.0, "protection": prot}
-            else:
-                self.audit.log("control_open_manual_scalp_protection_skipped", {"ticket": ticket, "symbol": symbol, "reason": "missing point_value"})
-
         self.audit.log("control_open", {"symbol": symbol, "side": side, "lot": lot, "result": res})
-        self.journal.append("open", res, symbol=symbol, side=side, lot=lot, ticket=ticket or "")
+        self.journal.append("open", res, symbol=symbol, side=side, lot=lot, ticket=res.get("order") or "")
         return f"open result: {res}"
 
     def _close_ticket(self, ticket: int) -> str:
