@@ -1073,10 +1073,7 @@ class TradingRunner:
                             has_normal_open = any(not bool(self.open_trade_ctx.get(int(pp.get("ticket", 0) or 0), {}).get("is_scalp", False)) for pp in positions)
                             can_open_any = (now - self.last_auto_ts) >= effective_cooldown and (len(positions) == 0 or (self.auto_enabled and self.scalping_mode_enabled and len(positions) < 2))
                             if can_open_any:
-                                if self.scalping_mode_enabled and not self.auto_enabled:
-                                    watch_symbols = [(self.watch_symbols[0] if self.watch_symbols else settings.auto_default_symbol)]
-                                else:
-                                    watch_symbols = self.watch_symbols or [settings.auto_default_symbol]
+                                watch_symbols = self.watch_symbols or [settings.auto_default_symbol]
 
                                 dexter_ok = check_dexter_health()
                                 committee_ok = check_tradingagents_health()
@@ -1292,10 +1289,15 @@ class TradingRunner:
                                         await self.notifier.send(f"🚫 trade rejected by execution/risk path | reason={res.get('reason')} | mode={self.mode}")
 
                             if (not traded) and (now - self.last_no_trade_notify_ts) >= max(settings.auto_cooldown_seconds, 60):
-                                why = self._build_no_trade_reason(chosen_market, len(positions), now)
                                 self.last_no_trade_notify_ts = now
-                                self.audit.log("auto_skip", {"reason": why})
-                                await self.notifier.send(f"⏸ تخطي دخول تلقائي: {why}")
+                                if self.scalping_mode_enabled and not self.auto_enabled:
+                                    msg = f"🔎 السكالب يبحث الآن على كل الرموز المحددة ولم يجد فرصة مناسبة حالياً.\nالرموز: {', '.join(watch_symbols)}"
+                                    self.audit.log("scalp_no_opportunity", {"symbols": watch_symbols})
+                                    await self.notifier.send(msg)
+                                else:
+                                    why = self._build_no_trade_reason(chosen_market, len(positions), now)
+                                    self.audit.log("auto_skip", {"reason": why})
+                                    await self.notifier.send(f"⏸ تخطي دخول تلقائي: {why}")
                 if settings.heartbeat_seconds > 0 and (now - last_hb) >= settings.heartbeat_seconds:
                     last_hb = now
                     self.audit.log("heartbeat", {"mode": self.mode})
