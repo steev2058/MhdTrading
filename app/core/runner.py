@@ -217,14 +217,12 @@ class TradingRunner:
         return "🛑 auto trading disabled"
 
     def _scalp_on(self) -> str:
-        if not self.auto_enabled:
-            return "⚠️ فعّل التداول العادي أولاً (🤖 تفعيل التلقائي) ثم شغّل السكالب"
         self.scalping_mode_enabled = True
         self.risk.scalping_mode = False
         if "scalper" in self.strategy_enabled:
             self.strategy_enabled["scalper"] = True
         self.audit.log("scalp_on", {"lot": 0.08, "tp_usd": 2.0, "sl_mode": "none", "parallel_with_auto": True})
-        return "🚀 ON SCALPING | scalp follows normal symbol | lot=0.08 TP=$2 SL=none"
+        return "🚀 ON SCALPING | independent mode enabled | if normal is open, scalp follows same symbol"
 
     def _scalp_off(self) -> str:
         self.scalping_mode_enabled = False
