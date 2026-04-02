@@ -37,7 +37,7 @@ class RiskEngine:
         self.usd_stop_per_0_01_lot = usd_stop_per_0_01_lot
         self.rr_ratio = rr_ratio
         self.scalping_mode = False
-        self.scalping_tp_usd = 1.0
+        self.scalping_tp_usd = 2.0
 
     def allow_trade(self, stats: dict) -> tuple[bool, str]:
         if stats.get("daily_loss_pct", 0) >= self.max_daily_loss:

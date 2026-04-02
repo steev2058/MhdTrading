@@ -221,13 +221,13 @@ class TradingRunner:
         self.scalping_mode_enabled = True
         self.auto_enabled = False
         self.risk.scalping_mode = True
-        self.risk.scalping_tp_usd = 1.0
+        self.risk.scalping_tp_usd = 2.0
         self.risk.min_lot = 0.08
         self.risk.max_lot = 0.08
         if "scalper" in self.strategy_enabled:
             self.strategy_enabled["scalper"] = True
-        self.audit.log("scalp_on", {"lot": 0.08, "tp_usd": 1.0, "sl_mode": "none"})
-        return "🚀 ON SCALPING | lot=0.08 | TP=$1 | SL=none"
+        self.audit.log("scalp_on", {"lot": 0.08, "tp_usd": 2.0, "sl_mode": "none"})
+        return "🚀 ON SCALPING | lot=0.08 | TP=$2 | SL=none"
 
     def _scalp_off(self) -> str:
         self.scalping_mode_enabled = False
@@ -725,11 +725,21 @@ class TradingRunner:
                     "partial_done": False,
                     "trailing_announced": False,
                     "last_profit": float(p.get("profit", 0.0) or 0.0),
+                    "is_scalp": False,
                 }
                 self.open_trade_ctx[ticket] = ctx
             profit = float(p.get("profit", 0.0) or 0.0)
             symbol = str(p.get("symbol", ctx.get("symbol", "")))
             side = "buy" if int(p.get("type", 0)) == 0 else "sell"
+
+            # Scalping fast take: if profit is at/above target (or slipped above), close immediately.
+            if bool(ctx.get("is_scalp", False)):
+                scalp_target = float(ctx.get("reward_usd", 2.0) or 2.0)
+                if profit >= scalp_target:
+                    close_res = self.broker.close_ticket(ticket)
+                    if close_res.get("ok"):
+                        await self.notifier.send(f"⚡ scalp quick take | #{ticket} profit≈${profit:.2f}")
+                    continue
 
             # Staged profit lock (user request):
             # +$7 -> SL +$1, +$10 -> SL +$3, +$12 -> SL +$5
@@ -1103,6 +1113,7 @@ class TradingRunner:
                                                     "partial_done": False,
                                                     "trailing_announced": False,
                                                     "last_profit": 0.0,
+                                                    "is_scalp": bool(self.scalping_mode_enabled),
                                                 }
                                             await self.notifier.send(
                                                 f"✅ {('PAPER TRADE' if self.mode=='paper' else 'EXECUTED')} {symbol} {intent.action} | lot={intent.lot_size} | SL=${intent.stop_loss_usd:.2f} | TP=${intent.take_profit_usd:.2f} | protected={res.get('protection_attached')} | ticket={res.get('ticket_id')} | mode={self.mode}"
@@ -1204,6 +1215,7 @@ class TradingRunner:
                                             "partial_done": False,
                                             "trailing_announced": False,
                                             "last_profit": 0.0,
+                                            "is_scalp": bool(self.scalping_mode_enabled),
                                         }
 
                                     self.audit.log("execution_intent", {"intent": intent.model_dump(), "result": res})
