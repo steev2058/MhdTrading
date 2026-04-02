@@ -1008,10 +1008,8 @@ class TradingRunner:
                     else:
                         market = self._build_market_context()
 
-                        # Global protection on news/high-liquidity candles: block both normal+scalping.
-                        if now < float(self.news_block_until_ts or 0.0):
-                            await asyncio.sleep(settings.tick_interval_seconds)
-                            continue
+                        # Scalping-only protection on news/high-liquidity candles.
+                        scalping_news_blocked = now < float(self.news_block_until_ts or 0.0)
 
                         point_size = float(market.get("point_size", 0.0) or 0.0)
                         last_price = float(market.get("last_price", 0.0) or 0.0)
@@ -1032,11 +1030,10 @@ class TradingRunner:
                                 continue
                         if bool(market.get("news_high_impact", False)) or high_liquidity_spike:
                             self.news_block_until_ts = now + 120
+                            scalping_news_blocked = True
                             if (now - self.last_no_trade_notify_ts) >= 30:
                                 self.last_no_trade_notify_ts = now
-                                await self.notifier.send("⚠️ تنبيه تداول\nسبب الإيقاف: خبر قوي أو سيولة عالية\n⏳ التوقف المؤقت: دقيقتين\n🔁 بعدها سيعود التداول تلقائيًا")
-                            await asyncio.sleep(settings.tick_interval_seconds)
-                            continue
+                                await self.notifier.send("⚠️ تنبيه تداول\nسبب الإيقاف: خبر قوي أو سيولة عالية\n⏳ التوقف المؤقت: دقيقتين\n🔁 تم إيقاف السكالب فقط مؤقتًا")
 
                         if self.scalping_mode_enabled and now < float(self.scalping_block_until_ts or 0.0):
                             await asyncio.sleep(settings.tick_interval_seconds)
@@ -1086,7 +1083,7 @@ class TradingRunner:
 
                                         _, st_name, sig = local_best
                                         is_scalp_candidate = (st_name == "scalper") and self.scalping_mode_enabled
-                                        if is_scalp_candidate and has_scalp_open:
+                                        if is_scalp_candidate and (has_scalp_open or scalping_news_blocked):
                                             continue
                                         if (not is_scalp_candidate) and has_normal_open:
                                             continue
