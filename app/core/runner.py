@@ -1008,10 +1008,10 @@ class TradingRunner:
                             # User preference: allow scalping in ~2-point micro-range, but pause on news/high-liquidity spikes.
                             high_liquidity_spike = est_move_points > 2.0
                             if bool(market.get("news_high_impact", False)) or high_liquidity_spike:
-                                self.scalping_block_until_ts = now + 300
+                                self.scalping_block_until_ts = now + 120
                                 if (now - self.last_no_trade_notify_ts) >= 30:
                                     self.last_no_trade_notify_ts = now
-                                    await self.notifier.send("⚠️ News/High liquidity detected — حاول بعد 5 دقائق")
+                                    await self.notifier.send("⚠️ News/High liquidity detected — حاول بعد دقيقتين")
                                 await asyncio.sleep(settings.tick_interval_seconds)
                                 continue
 
