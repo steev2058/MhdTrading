@@ -1117,6 +1117,8 @@ class TradingRunner:
                             last_done_for = float(self.scalp_symbol_resume_notified.get(primary_symbol, 0.0) or 0.0)
                             if last_done_for < block_until:
                                 self.scalp_symbol_resume_notified[primary_symbol] = block_until
+                                # force immediate retry cycle after cooldown ends while scalping is ON
+                                self.last_auto_ts = 0.0
                                 await self.notifier.send(f"✅ تنبيه سكالب ({primary_symbol})\nانتهى التوقف المؤقت (دقيقتين)\n🔎 عاد البحث عن فرص التداول")
                         scalping_news_blocked = now < block_until
 
