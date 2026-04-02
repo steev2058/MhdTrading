@@ -146,7 +146,12 @@ class TradingRunner:
         self._scalper_auto_last_state = self.strategy_enabled.get("scalper", None)
 
     def _status_text(self) -> str:
-        return f"mode={self.mode} | paused={self.paused} | auto={self.auto_enabled} | risk_mode={self.risk_mode} | strategies={len(self.strategies)}"
+        primary_symbol = self.watch_symbols[0] if self.watch_symbols else settings.auto_default_symbol
+        return (
+            f"mode={self.mode} | paused={self.paused} | auto={self.auto_enabled} | "
+            f"scalp={self.scalping_mode_enabled} | risk_mode={self.risk_mode} | "
+            f"symbol={primary_symbol} | strategies={len(self.strategies)}"
+        )
 
     def _positions_text(self) -> str:
         positions = self.broker.get_positions()
