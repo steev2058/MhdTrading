@@ -70,7 +70,9 @@ def execute_protected_trade(
 
     sl_points = risk_engine.convert_usd_risk_to_points(intent.stop_loss_usd, intent.lot_size, pv)
     tp_points = risk_engine.convert_usd_risk_to_points(intent.take_profit_usd, intent.lot_size, pv)
-    if sl_points <= 0 or tp_points <= 0:
+    scalping_no_sl = bool(market_context.get("scalping_no_sl", False))
+    invalid_sl = (sl_points <= 0) and (not scalping_no_sl)
+    if invalid_sl or tp_points <= 0:
         return ProtectedExecutionResult(
             success=False,
             mode=mode,

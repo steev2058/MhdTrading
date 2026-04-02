@@ -231,7 +231,7 @@ class MT5Adapter:
 
         is_buy = str(side).lower() == "buy"
         entry = ask if is_buy else bid
-        sl = entry - (sl_points * point) if is_buy else entry + (sl_points * point)
+        sl = 0.0 if float(sl_points) <= 0 else (entry - (sl_points * point) if is_buy else entry + (sl_points * point))
         tp = entry + (tp_points * point) if is_buy else entry - (tp_points * point)
         return self.set_sl_tp(int(ticket), float(sl), float(tp))
 

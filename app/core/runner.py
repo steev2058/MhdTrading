@@ -46,6 +46,8 @@ class TradingRunner:
         self.last_no_trade_notify_ts = 0.0
         self.consecutive_losses = 0
         self.loss_cooldown_until_ts = 0.0
+        self.scalping_mode_enabled = False
+        self.scalping_block_until_ts = 0.0
         self.watch_symbols = [s.strip() for s in str(settings.watch_symbols or '').split(',') if s.strip()]
         self.risk_mode = (settings.risk_mode or "balanced").lower().strip()
         # Fallback-safe by default: do not hard-block when broker point metadata is missing.
@@ -76,6 +78,8 @@ class TradingRunner:
                 "sl_tp": self._set_sl_tp,
                 "auto_on": self._auto_on,
                 "auto_off": self._auto_off,
+                "scalp_on": self._scalp_on,
+                "scalp_off": self._scalp_off,
                 "report": self._report,
                 "symbols": self._symbols_text,
                 "set_symbols": self._set_symbols,
@@ -209,6 +213,27 @@ class TradingRunner:
         self.auto_enabled = False
         self.audit.log("auto_off", {})
         return "🛑 auto trading disabled"
+
+    def _scalp_on(self) -> str:
+        self.scalping_mode_enabled = True
+        self.risk.scalping_mode = True
+        self.risk.scalping_tp_usd = 1.0
+        self.risk.min_lot = 0.08
+        self.risk.max_lot = 0.08
+        if "scalper" in self.strategy_enabled:
+            self.strategy_enabled["scalper"] = True
+        self.audit.log("scalp_on", {"lot": 0.08, "tp_usd": 1.0, "sl_mode": "none"})
+        return "🚀 ON SCALPING | lot=0.08 | TP=$1 | SL=none"
+
+    def _scalp_off(self) -> str:
+        self.scalping_mode_enabled = False
+        self.risk.scalping_mode = False
+        self.risk.min_lot = float(settings.min_lot_size if settings.min_lot_size else settings.min_allowed_lot)
+        self.risk.max_lot = float(settings.max_lot_size if settings.max_lot_size else settings.max_allowed_lot)
+        self.risk.rr_ratio = 3.0
+        self.risk.usd_stop_per_0_01_lot = float(settings.usd_stop_per_0_01_lot)
+        self.audit.log("scalp_off", {})
+        return "🛑 OFF SCALPING"
 
     def _load_day_state(self):
         try:
@@ -900,6 +925,7 @@ class TradingRunner:
             "is_noisy": atr_pct > 0.02,
             "aggressive_mode": self.risk_mode == "aggressive",
             "allow_point_fallback": not (self.mode == "live" and settings.strict_point_value_validation),
+            "scalping_no_sl": bool(self.scalping_mode_enabled),
             "strategy_performance": {
                 k: {
                     "wins": v.get("wins", 0),
@@ -968,6 +994,19 @@ class TradingRunner:
                             await self.notifier.send(f"🚫 trade rejected by risk engine: {reason}")
                     else:
                         market = self._build_market_context()
+
+                        if self.scalping_mode_enabled:
+                            if now < float(self.scalping_block_until_ts or 0.0):
+                                await asyncio.sleep(settings.tick_interval_seconds)
+                                continue
+                            if bool(market.get("is_noisy", False)) or bool(market.get("news_high_impact", False)):
+                                self.scalping_block_until_ts = now + 300
+                                if (now - self.last_no_trade_notify_ts) >= 30:
+                                    self.last_no_trade_notify_ts = now
+                                    await self.notifier.send("⚠️ High volatility/news detected — حاول بعد 5 دقائق")
+                                await asyncio.sleep(settings.tick_interval_seconds)
+                                continue
+
                         await self._auto_toggle_scalper(market)
                         regime = self.regime.select(market, self.strategies)
                         self.audit.log("regime", {"active": regime.active_strategy_names, "weights": regime.weights})

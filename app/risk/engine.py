@@ -36,6 +36,8 @@ class RiskEngine:
         self.max_lot = max_lot
         self.usd_stop_per_0_01_lot = usd_stop_per_0_01_lot
         self.rr_ratio = rr_ratio
+        self.scalping_mode = False
+        self.scalping_tp_usd = 1.0
 
     def allow_trade(self, stats: dict) -> tuple[bool, str]:
         if stats.get("daily_loss_pct", 0) >= self.max_daily_loss:
@@ -86,11 +88,14 @@ class RiskEngine:
         return max(self.min_lot, min(lot, self.max_lot))
 
     def compute_usd_stop_loss(self, lot_size: float) -> float:
+        if self.scalping_mode:
+            return 0.0
         return float((float(lot_size) / 0.01) * float(self.usd_stop_per_0_01_lot))
 
     def compute_usd_take_profit(self, stop_loss_usd: float) -> float:
-        # User-request test mode: fixed tiny TP for rapid exits.
-        return 0.5
+        if self.scalping_mode:
+            return float(self.scalping_tp_usd)
+        return float(stop_loss_usd) * float(self.rr_ratio)
 
     def convert_usd_risk_to_points(self, usd: float, lot: float, point_value: float) -> float:
         denom = max(float(lot) * float(point_value), 1e-9)
