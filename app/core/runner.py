@@ -720,6 +720,14 @@ class TradingRunner:
 
                 tp_points = abs(tp_price - entry) / ps if (entry > 0 and tp_price > 0 and ps > 0) else 0.0
 
+                # MT5 manual trade quick-scalp attach: if no TP, set TP to +$2 and keep SL=0.
+                if tp_price <= 0 and entry > 0 and pv > 0 and ps > 0 and vol > 0:
+                    side_for_set = "buy" if int(p.get("type", 0)) == 0 else "sell"
+                    tp_usd = 2.0
+                    tp_pts = self.risk.convert_usd_risk_to_points(tp_usd, vol, pv)
+                    prot = self.broker.set_sl_tp_by_points(ticket=ticket, symbol=str(p.get("symbol", "")), side=side_for_set, sl_points=0.0, tp_points=float(tp_pts))
+                    self.audit.log("manual_mt5_attach_tp2", {"ticket": ticket, "symbol": str(p.get("symbol", "")), "tp_usd": tp_usd, "result": prot})
+
                 ctx = {
                     "strategy": "recovered_open",
                     "risk_usd": float(risk_usd),
