@@ -50,6 +50,7 @@ class TradingRunner:
         self.scalping_block_until_ts = 0.0
         self.news_block_until_ts = 0.0
         self.scalp_symbol_block_until_ts = {}
+        self.scalp_symbol_resume_notified = {}
         self.watch_symbols = [s.strip() for s in str(settings.watch_symbols or '').split(',') if s.strip()]
         self.risk_mode = (settings.risk_mode or "balanced").lower().strip()
         # Fallback-safe by default: do not hard-block when broker point metadata is missing.
@@ -1028,7 +1029,13 @@ class TradingRunner:
                         primary_symbol = (self.watch_symbols[0] if self.watch_symbols else settings.auto_default_symbol)
 
                         # Scalping-only protection per selected symbol.
-                        scalping_news_blocked = now < float(self.scalp_symbol_block_until_ts.get(primary_symbol, 0.0) or 0.0)
+                        block_until = float(self.scalp_symbol_block_until_ts.get(primary_symbol, 0.0) or 0.0)
+                        if self.scalping_mode_enabled and block_until > 0 and now >= block_until:
+                            last_done_for = float(self.scalp_symbol_resume_notified.get(primary_symbol, 0.0) or 0.0)
+                            if last_done_for < block_until:
+                                self.scalp_symbol_resume_notified[primary_symbol] = block_until
+                                await self.notifier.send(f"✅ تنبيه سكالب ({primary_symbol})\nانتهى التوقف المؤقت (دقيقتين)\n🔎 عاد البحث عن فرص التداول")
+                        scalping_news_blocked = now < block_until
 
                         point_size = float(market.get("point_size", 0.0) or 0.0)
                         last_price = float(market.get("last_price", 0.0) or 0.0)
@@ -1048,9 +1055,12 @@ class TradingRunner:
                                 await asyncio.sleep(settings.tick_interval_seconds)
                                 continue
                         if self.scalping_mode_enabled and (bool(market.get("news_high_impact", False)) or high_liquidity_spike):
-                            self.scalp_symbol_block_until_ts[primary_symbol] = now + 120
+                            prev_until = float(self.scalp_symbol_block_until_ts.get(primary_symbol, 0.0) or 0.0)
+                            new_until = now + 120
+                            self.scalp_symbol_block_until_ts[primary_symbol] = new_until
                             scalping_news_blocked = True
-                            if (now - self.last_no_trade_notify_ts) >= 30:
+                            # send block alert once per active block window (no spam every loop)
+                            if now >= prev_until:
                                 self.last_no_trade_notify_ts = now
                                 await self.notifier.send(f"⚠️ تنبيه سكالب ({primary_symbol})\nسبب الإيقاف: خبر قوي أو سيولة عالية\n⏳ التوقف المؤقت: دقيقتين")
 
