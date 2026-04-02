@@ -1028,7 +1028,7 @@ class TradingRunner:
                                     await self.notifier.send(f"⚠️ تنبيه سبريد السكالب: السبريد {spread_points:.1f} > 31 نقطة، تم منع الدخول")
                                 await asyncio.sleep(settings.tick_interval_seconds)
                                 continue
-                        if bool(market.get("news_high_impact", False)) or high_liquidity_spike:
+                        if self.scalping_mode_enabled and (bool(market.get("news_high_impact", False)) or high_liquidity_spike):
                             self.news_block_until_ts = now + 120
                             scalping_news_blocked = True
                             if (now - self.last_no_trade_notify_ts) >= 30:
