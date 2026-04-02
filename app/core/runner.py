@@ -194,7 +194,6 @@ class TradingRunner:
     def _auto_on(self) -> str:
         # When enabling auto, default to 0.01 profile (SL$5 / TP$15, RR 1:3)
         self.auto_enabled = True
-        self.scalping_mode_enabled = False
         self.risk.scalping_mode = False
         self.risk_mode = "conservative"
         self.strict_point_value_validation = False
@@ -219,21 +218,15 @@ class TradingRunner:
 
     def _scalp_on(self) -> str:
         self.scalping_mode_enabled = True
-        self.auto_enabled = False
-        self.risk.scalping_mode = True
-        self.risk.scalping_tp_usd = 2.0
-        self.risk.min_lot = 0.08
-        self.risk.max_lot = 0.08
+        self.risk.scalping_mode = False
         if "scalper" in self.strategy_enabled:
             self.strategy_enabled["scalper"] = True
-        self.audit.log("scalp_on", {"lot": 0.08, "tp_usd": 2.0, "sl_mode": "none"})
-        return "🚀 ON SCALPING | lot=0.08 | TP=$2 | SL=none"
+        self.audit.log("scalp_on", {"lot": 0.08, "tp_usd": 2.0, "sl_mode": "none", "parallel_with_auto": True})
+        return "🚀 ON SCALPING | parallel mode enabled | scalp lot=0.08 TP=$2 SL=none"
 
     def _scalp_off(self) -> str:
         self.scalping_mode_enabled = False
         self.risk.scalping_mode = False
-        self.risk.min_lot = float(settings.min_lot_size if settings.min_lot_size else settings.min_allowed_lot)
-        self.risk.max_lot = float(settings.max_lot_size if settings.max_lot_size else settings.max_allowed_lot)
         self.risk.rr_ratio = 3.0
         self.risk.usd_stop_per_0_01_lot = float(settings.usd_stop_per_0_01_lot)
         self.audit.log("scalp_off", {})
@@ -940,7 +933,7 @@ class TradingRunner:
             "is_noisy": atr_pct > 0.02,
             "aggressive_mode": self.risk_mode == "aggressive",
             "allow_point_fallback": not (self.mode == "live" and settings.strict_point_value_validation),
-            "scalping_no_sl": bool(self.scalping_mode_enabled),
+            "scalping_no_sl": False,
             "strategy_performance": {
                 k: {
                     "wins": v.get("wins", 0),
@@ -983,10 +976,15 @@ class TradingRunner:
                 positions = self.broker.get_positions()
                 await self._manage_open_positions(positions)
                 bal = self.broker.get_balance()
+                effective_open_positions = len(positions)
+                if self.auto_enabled and self.scalping_mode_enabled:
+                    # allow up to 2 parallel positions: one normal + one scalp
+                    effective_open_positions = 0 if len(positions) < 2 else len(positions)
+
                 stats = {
                     "daily_loss_pct": 0,
                     "trades_today": 0,
-                    "open_positions": len(positions),
+                    "open_positions": effective_open_positions,
                     "balance": float(bal.get("balance", 0.0) or 0.0),
                     "consecutive_losses": self.consecutive_losses,
                 }
@@ -1056,7 +1054,10 @@ class TradingRunner:
                             traded = False
                             chosen_market = market
                             effective_cooldown = 0 if self.scalping_mode_enabled else settings.auto_cooldown_seconds
-                            if len(positions) == 0 and (now - self.last_auto_ts) >= effective_cooldown:
+                            has_scalp_open = any(bool(self.open_trade_ctx.get(int(pp.get("ticket", 0) or 0), {}).get("is_scalp", False)) for pp in positions)
+                            has_normal_open = any(not bool(self.open_trade_ctx.get(int(pp.get("ticket", 0) or 0), {}).get("is_scalp", False)) for pp in positions)
+                            can_open_any = (now - self.last_auto_ts) >= effective_cooldown and (len(positions) == 0 or (self.auto_enabled and self.scalping_mode_enabled and len(positions) < 2))
+                            if can_open_any:
                                 watch_symbols = self.watch_symbols or [settings.auto_default_symbol]
 
                                 dexter_ok = check_dexter_health()
@@ -1084,6 +1085,12 @@ class TradingRunner:
                                             continue
 
                                         _, st_name, sig = local_best
+                                        is_scalp_candidate = (st_name == "scalper") and self.scalping_mode_enabled
+                                        if is_scalp_candidate and has_scalp_open:
+                                            continue
+                                        if (not is_scalp_candidate) and has_normal_open:
+                                            continue
+
                                         symbol = sig.symbol or sym
                                         local_decision = type("D", (), {"final_action": sig.side.upper(), "symbol": symbol})()
                                         risk_result = self.risk.build_execution_intent(
@@ -1105,7 +1112,14 @@ class TradingRunner:
                                             continue
 
                                         intent = risk_result.intent
-                                        res = self._execute_intent_with_protection(intent, chosen_market)
+                                        exec_market = dict(chosen_market)
+                                        if is_scalp_candidate:
+                                            intent.lot_size = 0.08
+                                            intent.stop_loss_usd = 0.0
+                                            intent.take_profit_usd = 2.0
+                                            exec_market["scalping_no_sl"] = True
+
+                                        res = self._execute_intent_with_protection(intent, exec_market)
                                         self.audit.log("auto_open_local", {"strategy": st_name, "signal": sig.__dict__, "intent": intent.model_dump(), "result": res})
                                         self.last_auto_ts = now
                                         traded = bool(res.get("success"))
@@ -1125,7 +1139,7 @@ class TradingRunner:
                                                     "partial_done": False,
                                                     "trailing_announced": False,
                                                     "last_profit": 0.0,
-                                                    "is_scalp": bool(self.scalping_mode_enabled),
+                                                    "is_scalp": bool(is_scalp_candidate),
                                                 }
                                             await self.notifier.send(
                                                 f"✅ {('PAPER TRADE' if self.mode=='paper' else 'EXECUTED')} {symbol} {intent.action} | lot={intent.lot_size} | SL=${intent.stop_loss_usd:.2f} | TP=${intent.take_profit_usd:.2f} | protected={res.get('protection_attached')} | ticket={res.get('ticket_id')} | mode={self.mode}"
@@ -1190,6 +1204,9 @@ class TradingRunner:
                                         )
                                         continue
 
+                                    if has_normal_open:
+                                        continue
+
                                     risk_result = self.risk.build_execution_intent(
                                         account_state=bal,
                                         symbol_state={
@@ -1227,7 +1244,7 @@ class TradingRunner:
                                             "partial_done": False,
                                             "trailing_announced": False,
                                             "last_profit": 0.0,
-                                            "is_scalp": bool(self.scalping_mode_enabled),
+                                            "is_scalp": False,
                                         }
 
                                     self.audit.log("execution_intent", {"intent": intent.model_dump(), "result": res})
