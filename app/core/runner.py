@@ -839,7 +839,7 @@ class TradingRunner:
 
     def _ict_concepts_signal(self, symbol: str) -> tuple[str, float, dict]:
         series = list(self.price_history.get(symbol, []))
-        if len(series) < 120:
+        if len(series) < 300:
             return "hold", 0.0, {}
 
         now_sy = datetime.now(ZoneInfo("Asia/Damascus"))
@@ -848,71 +848,119 @@ class TradingRunner:
         if not in_killzone:
             return "hold", 0.0, {"reason": "outside_killzone"}
 
-        c1 = self._build_candles_from_prices(series, chunk=1)
-        c5 = self._build_candles_from_prices(series, chunk=5)
-        c15 = self._build_candles_from_prices(series, chunk=15)
-        c60 = self._build_candles_from_prices(series, chunk=60)
-        c240 = self._build_candles_from_prices(series, chunk=240)
+        tf_chunks = {
+            "m1": 1,
+            "m5": 5,
+            "m15": 15,
+            "m30": 30,
+            "h1": 60,
+            "h4": 240,
+            "d1": 1440,
+        }
+        candles = {k: self._build_candles_from_prices(series, chunk=v) for k, v in tf_chunks.items()}
 
-        if len(c5) < 12 or len(c15) < 12 or len(c60) < 8 or len(c240) < 4:
-            return "hold", 0.0, {"reason": "insufficient_tf_data"}
+        # Need minimum coverage on all configured frames.
+        if any(len(v) < 4 for v in candles.values()):
+            return "hold", 0.0, {"reason": "insufficient_tf_data_all_frames"}
 
-        # Market structure (4H/H1 proxy for Daily+4H)
-        h4_trend_up = c240[-1]["close"] > c240[-2]["high"]
-        h4_trend_down = c240[-1]["close"] < c240[-2]["low"]
-        h1_trend_up = c60[-1]["close"] > c60[-2]["high"]
-        h1_trend_down = c60[-1]["close"] < c60[-2]["low"]
-
-        # Liquidity zones (equal highs/lows approximation)
-        recent_h1_high = max(x["high"] for x in c60[-8:])
-        recent_h1_low = min(x["low"] for x in c60[-8:])
         last = float(series[-1])
-        liq_hit_sell = abs(last - recent_h1_high) <= max(last * 0.0003, 0.01)
-        liq_hit_buy = abs(last - recent_h1_low) <= max(last * 0.0003, 0.01)
-
-        # POI / Order Block proxy (last opposite candle on m15 before impulse)
-        last_m15 = c15[-6:]
-        ob_buy = min(x["low"] for x in last_m15 if x["close"] < x["open"]) if any(x["close"] < x["open"] for x in last_m15) else 0.0
-        ob_sell = max(x["high"] for x in last_m15 if x["close"] > x["open"]) if any(x["close"] > x["open"] for x in last_m15) else 0.0
-
-        # FVG proxy on m5/m15
-        fvg_bull = (c5[-3]["high"] < c5[-1]["low"]) or (c15[-3]["high"] < c15[-1]["low"])
-        fvg_bear = (c5[-3]["low"] > c5[-1]["high"]) or (c15[-3]["low"] > c15[-1]["high"])
-
-        # CHoCH / MSS proxy on 1m/5m
-        choch_up = c1[-1]["close"] > max(x["high"] for x in c1[-8:-1]) and c5[-1]["close"] > c5[-2]["high"]
-        choch_down = c1[-1]["close"] < min(x["low"] for x in c1[-8:-1]) and c5[-1]["close"] < c5[-2]["low"]
+        tol = max(last * 0.0003, 0.01)
 
         buy_score = 0
         sell_score = 0
-        if h4_trend_up or h1_trend_up:
-            buy_score += 1
-        if h4_trend_down or h1_trend_down:
-            sell_score += 1
-        if liq_hit_buy:
-            buy_score += 1
-        if liq_hit_sell:
-            sell_score += 1
-        if ob_buy > 0 and last <= ob_buy * 1.001:
-            buy_score += 1
-        if ob_sell > 0 and last >= ob_sell * 0.999:
-            sell_score += 1
-        if fvg_bull:
-            buy_score += 1
-        if fvg_bear:
-            sell_score += 1
-        if choch_up:
-            buy_score += 2
-        if choch_down:
-            sell_score += 2
 
-        if buy_score >= 4 and buy_score > sell_score:
-            conf = min(0.9, 0.55 + (buy_score - 4) * 0.08)
-            return "buy", conf, {"buy_score": buy_score, "sell_score": sell_score}
-        if sell_score >= 4 and sell_score > buy_score:
-            conf = min(0.9, 0.55 + (sell_score - 4) * 0.08)
-            return "sell", conf, {"buy_score": buy_score, "sell_score": sell_score}
-        return "hold", 0.0, {"buy_score": buy_score, "sell_score": sell_score}
+        # 1) Market Structure on all frames
+        ms_buy = 0
+        ms_sell = 0
+        for tf, c in candles.items():
+            if c[-1]["close"] > c[-2]["high"]:
+                ms_buy += 1
+            if c[-1]["close"] < c[-2]["low"]:
+                ms_sell += 1
+        buy_score += ms_buy
+        sell_score += ms_sell
+
+        # 2) Liquidity sweep on all frames (recent equal highs/lows approximation)
+        liq_buy = 0
+        liq_sell = 0
+        for tf, c in candles.items():
+            recent_high = max(x["high"] for x in c[-8:])
+            recent_low = min(x["low"] for x in c[-8:])
+            if abs(last - recent_low) <= tol:
+                liq_buy += 1
+            if abs(last - recent_high) <= tol:
+                liq_sell += 1
+        buy_score += liq_buy
+        sell_score += liq_sell
+
+        # 3) POI/Order Block on all frames (last opposite candle zone)
+        ob_buy = 0
+        ob_sell = 0
+        for tf, c in candles.items():
+            tail = c[-10:]
+            bear_lows = [x["low"] for x in tail if x["close"] < x["open"]]
+            bull_highs = [x["high"] for x in tail if x["close"] > x["open"]]
+            if bear_lows:
+                ob_b = min(bear_lows)
+                if last <= ob_b * 1.001:
+                    ob_buy += 1
+            if bull_highs:
+                ob_s = max(bull_highs)
+                if last >= ob_s * 0.999:
+                    ob_sell += 1
+        buy_score += ob_buy
+        sell_score += ob_sell
+
+        # 4) FVG on all frames
+        fvg_buy = 0
+        fvg_sell = 0
+        for tf, c in candles.items():
+            if len(c) < 3:
+                continue
+            if c[-3]["high"] < c[-1]["low"]:
+                fvg_buy += 1
+            if c[-3]["low"] > c[-1]["high"]:
+                fvg_sell += 1
+        buy_score += fvg_buy
+        sell_score += fvg_sell
+
+        # 5) CHoCH/MSS on all frames (higher weight)
+        choch_buy = 0
+        choch_sell = 0
+        for tf, c in candles.items():
+            if len(c) < 8:
+                continue
+            if c[-1]["close"] > max(x["high"] for x in c[-8:-1]):
+                choch_buy += 1
+            if c[-1]["close"] < min(x["low"] for x in c[-8:-1]):
+                choch_sell += 1
+        buy_score += (choch_buy * 2)
+        sell_score += (choch_sell * 2)
+
+        meta = {
+            "buy_score": buy_score,
+            "sell_score": sell_score,
+            "ms_buy": ms_buy,
+            "ms_sell": ms_sell,
+            "liq_buy": liq_buy,
+            "liq_sell": liq_sell,
+            "ob_buy": ob_buy,
+            "ob_sell": ob_sell,
+            "fvg_buy": fvg_buy,
+            "fvg_sell": fvg_sell,
+            "choch_buy": choch_buy,
+            "choch_sell": choch_sell,
+            "frames": list(tf_chunks.keys()),
+        }
+
+        # Require stronger confluence when all-frames mode is enabled.
+        if buy_score >= 10 and buy_score > sell_score + 1:
+            conf = min(0.95, 0.55 + (buy_score - 10) * 0.03)
+            return "buy", conf, meta
+        if sell_score >= 10 and sell_score > buy_score + 1:
+            conf = min(0.95, 0.55 + (sell_score - 10) * 0.03)
+            return "sell", conf, meta
+        return "hold", 0.0, meta
 
     def _validate_symbol_valuation(self, market: dict, symbol: str) -> tuple[bool, str]:
         return self.risk.validate_symbol_valuation(
