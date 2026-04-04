@@ -12,8 +12,8 @@ class TelegramController:
             [
                 ["❗ الحالة", "💰 الرصيد", "📊 trades_today"],
                 ["📈 ربح/خسارة"],
-                ["🤖 تفعيل التلقائي", "⛔ إيقاف التلقائي"],
-                ["🚀 ON SCALPING", "⭕ OFF SCALPING"],
+                ["ICT", "ICT PRO", "🚀 ON SCALPING"],
+                ["⛔ إيقاف التلقائي", "⭕ OFF SCALPING"],
                 ["0.01", "0.02", "0.03"],
                 ["⚙️ المخاطرة", "🧠 الاستراتيجيات"],
                 ["🥇 XAUUSD", "💱 FOREX"],
@@ -139,8 +139,10 @@ class TelegramController:
             return await self.cmd_report(update, context)
         if txt == '📅 اليوم':
             return await self.cmd_today(update, context)
-        if txt == '🤖 تفعيل التلقائي':
-            return await self.cmd_auto_on(update, context)
+        if txt == 'ICT':
+            return await update.message.reply_text(self.callbacks["ict_on"]())
+        if txt == 'ICT PRO':
+            return await update.message.reply_text(self.callbacks["ict_pro_on"]())
         if txt == '⛔ إيقاف التلقائي':
             return await self.cmd_auto_off(update, context)
         if txt == '🚀 ON SCALPING':

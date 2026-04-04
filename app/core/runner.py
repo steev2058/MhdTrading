@@ -47,6 +47,7 @@ class TradingRunner:
         self.consecutive_losses = 0
         self.loss_cooldown_until_ts = 0.0
         self.scalping_mode_enabled = False
+        self.ict_mode = "off"  # off|classic|pro
         self.scalping_block_until_ts = 0.0
         self.news_block_until_ts = 0.0
         self.scalp_symbol_block_until_ts = {}
@@ -81,6 +82,8 @@ class TradingRunner:
                 "sl_tp": self._set_sl_tp,
                 "auto_on": self._auto_on,
                 "auto_off": self._auto_off,
+                "ict_on": self._ict_on,
+                "ict_pro_on": self._ict_pro_on,
                 "scalp_on": self._scalp_on,
                 "scalp_off": self._scalp_off,
                 "report": self._report,
@@ -149,7 +152,7 @@ class TradingRunner:
         primary_symbol = self.watch_symbols[0] if self.watch_symbols else settings.auto_default_symbol
         return (
             f"mode={self.mode} | paused={self.paused} | auto={self.auto_enabled} | "
-            f"scalp={self.scalping_mode_enabled} | risk_mode={self.risk_mode} | "
+            f"ict_mode={self.ict_mode} | scalp={self.scalping_mode_enabled} | risk_mode={self.risk_mode} | "
             f"symbol={primary_symbol} | strategies={len(self.strategies)}"
         )
 
@@ -199,8 +202,12 @@ class TradingRunner:
         return f"sl_tp result: {res}"
 
     def _auto_on(self) -> str:
-        # When enabling auto, default to 0.01 profile (SL$5 / TP$15, RR 1:3)
+        # backward-compatible alias to ICT classic
+        return self._ict_on()
+
+    def _ict_on(self) -> str:
         self.auto_enabled = True
+        self.ict_mode = "classic"
         self.risk.scalping_mode = False
         self.risk_mode = "conservative"
         self.strict_point_value_validation = False
@@ -209,19 +216,29 @@ class TradingRunner:
         self.risk.max_lot = 0.01
         self.risk.usd_stop_per_0_01_lot = 5.0
         self.risk.rr_ratio = 3.0
-        self.audit.log("auto_on", {
-            "risk_mode": self.risk_mode,
-            "min_lot": self.risk.min_lot,
-            "max_lot": self.risk.max_lot,
-            "usd_stop_per_0_01_lot": self.risk.usd_stop_per_0_01_lot,
-            "rr_ratio": self.risk.rr_ratio,
-        })
-        return "✅ auto trading enabled | default=0.01 | SL$5 | TP$15 | RR 1:3"
+        self.audit.log("ict_on", {"mode": "classic"})
+        return "✅ ICT ON (Classic)"
+
+    def _ict_pro_on(self) -> str:
+        self.auto_enabled = True
+        self.ict_mode = "pro"
+        self.risk.scalping_mode = False
+        self.risk_mode = "conservative"
+        self.strict_point_value_validation = False
+        self.require_protected_execution = True
+        self.risk.min_lot = 0.01
+        self.risk.max_lot = 0.01
+        self.risk.usd_stop_per_0_01_lot = 5.0
+        self.risk.rr_ratio = 3.0
+        self.audit.log("ict_on", {"mode": "pro"})
+        return "✅ ICT PRO ON"
 
     def _auto_off(self) -> str:
         self.auto_enabled = False
-        self.audit.log("auto_off", {})
-        return "🛑 auto trading disabled"
+        self.scalping_mode_enabled = False
+        self.ict_mode = "off"
+        self.audit.log("auto_off", {"all_stopped": True})
+        return "🛑 تم إيقاف كل الأنماط (ICT/ICT PRO/SCALPING)"
 
     def _scalp_on(self) -> str:
         self.scalping_mode_enabled = True
@@ -402,7 +419,7 @@ class TradingRunner:
         lines = ["strategies:"]
         st_sr = self.strategy_stats.get("ict_concepts", {"wins": 0, "losses": 0, "n": 0})
         wr_sr = (st_sr["wins"] / st_sr["n"] * 100.0) if st_sr["n"] else 0.0
-        lines.append(f"- normal_mode_ict: {'ON' if self.auto_enabled else 'OFF'} | n={st_sr['n']} | wr={wr_sr:.1f}%")
+        lines.append(f"- ICT ({self.ict_mode}): {'ON' if self.auto_enabled else 'OFF'} | n={st_sr['n']} | wr={wr_sr:.1f}%")
 
         st_scalp = self.strategy_stats.get("scalper", {"wins": 0, "losses": 0, "n": 0})
         wr_scalp = (st_scalp["wins"] / st_scalp["n"] * 100.0) if st_scalp["n"] else 0.0
@@ -938,6 +955,17 @@ class TradingRunner:
             return "sell", conf, meta
         return "hold", 0.0, meta
 
+    def _ict_pro_signal(self, symbol: str) -> tuple[str, float, dict]:
+        side, conf, meta = self._ict_concepts_signal(symbol)
+        # Pro mode: require stronger confluence on top of classic conditions.
+        buy_score = int(meta.get("buy_score", 0) or 0)
+        sell_score = int(meta.get("sell_score", 0) or 0)
+        if side == "buy" and buy_score >= 8 and buy_score > sell_score + 1:
+            return "buy", min(0.97, conf + 0.05), {**meta, "profile": "pro"}
+        if side == "sell" and sell_score >= 8 and sell_score > buy_score + 1:
+            return "sell", min(0.97, conf + 0.05), {**meta, "profile": "pro"}
+        return "hold", 0.0, {**meta, "profile": "pro"}
+
     def _validate_symbol_valuation(self, market: dict, symbol: str) -> tuple[bool, str]:
         return self.risk.validate_symbol_valuation(
             {
@@ -1210,7 +1238,10 @@ class TradingRunner:
 
                                     # Normal mode: ICT concepts pipeline only (always when auto is ON).
                                     if self.auto_enabled and (not has_normal_open):
-                                        sr_side, sr_conf, sr_meta = self._ict_concepts_signal(sym)
+                                        if self.ict_mode == "pro":
+                                            sr_side, sr_conf, sr_meta = self._ict_pro_signal(sym)
+                                        else:
+                                            sr_side, sr_conf, sr_meta = self._ict_concepts_signal(sym)
                                         if sr_side in {"buy", "sell"}:
                                             sr_decision = type("D", (), {"final_action": sr_side.upper(), "symbol": sym})()
                                             risk_result = self.risk.build_execution_intent(
