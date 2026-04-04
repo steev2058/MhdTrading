@@ -10,12 +10,11 @@ class TelegramController:
         self.app = Application.builder().token(token).build() if self.enabled else None
         self.keyboard = ReplyKeyboardMarkup(
             [
-                ["❗ الحالة", "📊 trades_today"],
+                ["❗ الحالة", "⚙️ المخاطرة", "📊 trades_today"],
                 ["📈 ربح/خسارة"],
                 ["ICT", "ICT PRO", "🚀 ON SCALPING"],
                 ["⛔ إيقاف الكل"],
                 ["0.01", "0.02", "0.03"],
-                ["⚙️ المخاطرة"],
                 ["🥇 XAUUSD", "💱 FOREX"],
                 ["🪙 CRYPTO", "🛢️ OIL"],
                 ["🧩 X X X X"],
