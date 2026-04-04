@@ -420,7 +420,8 @@ class TradingRunner:
         stop_per_001 = float(getattr(self.risk, 'usd_stop_per_0_01_lot', settings.usd_stop_per_0_01_lot) or settings.usd_stop_per_0_01_lot)
         risk_usd = (vol / 0.01) * stop_per_001
         reward_usd = risk_usd * rr
-        return f"risk_mode={self.risk_mode} | volume={vol:.2f} | risk=${risk_usd:.2f} | reward=${reward_usd:.2f} | RR=1:{rr:g} | sl_usd_per_0.01=${stop_per_001:.2f} | strict_point_value={self.strict_point_value_validation} | require_protected={self.require_protected_execution} | paper_policy={settings.paper_valuation_policy}"
+        symbols = ",".join(self.watch_symbols or [])
+        return f"risk_mode={self.risk_mode} | volume={vol:.2f} | risk=${risk_usd:.2f} | reward=${reward_usd:.2f} | RR=1:{rr:g} | sl_usd_per_0.01=${stop_per_001:.2f} | strict_point_value={self.strict_point_value_validation} | require_protected={self.require_protected_execution} | symbols={symbols} | paper_policy={settings.paper_valuation_policy}"
 
     def _set_risk_mode(self, mode: str) -> str:
         m = (mode or "").lower().strip()

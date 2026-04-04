@@ -18,7 +18,7 @@ class TelegramController:
                 ["🥇 XAUUSD", "💱 FOREX"],
                 ["🪙 CRYPTO", "🛢️ OIL"],
                 ["🧩 X X X X"],
-                ["🧭 الرموز", "ℹ️ المساعدة"],
+                ["ℹ️ المساعدة"],
             ],
             resize_keyboard=True,
             one_time_keyboard=False,
