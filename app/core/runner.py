@@ -427,7 +427,8 @@ class TradingRunner:
         risk_usd = (vol / 0.01) * stop_per_001
         reward_usd = risk_usd * rr
         symbols = ",".join(self.watch_symbols or [])
-        return f"risk_mode={self.risk_mode} | volume={vol:.2f} | risk=${risk_usd:.2f} | reward=${reward_usd:.2f} | RR=1:{rr:g} | sl_usd_per_0.01=${stop_per_001:.2f} | strict_point_value={self.strict_point_value_validation} | require_protected={self.require_protected_execution} | symbols={symbols} | paper_policy={settings.paper_valuation_policy}"
+        profile_label = f"preset_{vol:.2f}" if abs(min_l - max_l) < 1e-9 else self.risk_mode
+        return f"risk_mode={profile_label} | volume={vol:.2f} | risk=${risk_usd:.2f} | reward=${reward_usd:.2f} | RR=1:{rr:g} | sl_usd_per_0.01=${stop_per_001:.2f} | strict_point_value={self.strict_point_value_validation} | require_protected={self.require_protected_execution} | symbols={symbols} | paper_policy={settings.paper_valuation_policy}"
 
     def _set_risk_mode(self, mode: str) -> str:
         m = (mode or "").lower().strip()
