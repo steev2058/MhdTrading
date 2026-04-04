@@ -462,7 +462,8 @@ class TradingRunner:
             profile_label = "high"
         else:
             profile_label = self.risk_mode
-        return f"risk_mode={profile_label} | risk=${risk_usd:.2f} | reward=${reward_usd:.2f} | RR=1:{rr:g} | sl_usd_per_0.01=${stop_per_001:.2f} | strict_point_value={self.strict_point_value_validation} | require_protected={self.require_protected_execution} | symbols={symbols} | paper_policy={settings.paper_valuation_policy}"
+        sl_active = risk_usd
+        return f"risk_mode={profile_label} | risk=${risk_usd:.2f} | reward=${reward_usd:.2f} | RR=1:{rr:g} | sl_usd_active=${sl_active:.2f} | strict_point_value={self.strict_point_value_validation} | require_protected={self.require_protected_execution} | symbols={symbols} | paper_policy={settings.paper_valuation_policy}"
 
     def _set_risk_mode(self, mode: str) -> str:
         m = (mode or "").lower().strip()
