@@ -330,7 +330,7 @@ class TradingRunner:
         if "BRENT" in s or "WTI" in s or "OIL" in s:
             return 0.15
         if "BTCUSD" in s or "ETHUSD" in s:
-            return 0.4
+            return 0.8
         # FOREX bucket
         return 0.4
 
