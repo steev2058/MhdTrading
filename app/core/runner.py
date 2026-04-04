@@ -1301,7 +1301,7 @@ class TradingRunner:
                         if trading_enabled:
                             traded = False
                             chosen_market = market
-                            effective_cooldown = 0 if self.scalping_mode_enabled else settings.auto_cooldown_seconds
+                            effective_cooldown = 2 if self.scalping_mode_enabled else settings.auto_cooldown_seconds
                             has_scalp_open = any(bool(self.open_trade_ctx.get(int(pp.get("ticket", 0) or 0), {}).get("is_scalp", False)) for pp in positions)
                             has_normal_open = any(not bool(self.open_trade_ctx.get(int(pp.get("ticket", 0) or 0), {}).get("is_scalp", False)) for pp in positions)
                             can_open_any = (now - self.last_auto_ts) >= effective_cooldown and (len(positions) == 0 or (self.auto_enabled and self.scalping_mode_enabled and len(positions) < 2))
@@ -1608,4 +1608,5 @@ class TradingRunner:
                 self.audit.log("error", {"error": str(e)})
                 await self.notifier.send(f"⚠️ error: {e}")
 
-            await asyncio.sleep(settings.tick_interval_seconds)
+            retry_sleep = 2 if self.scalping_mode_enabled else settings.tick_interval_seconds
+            await asyncio.sleep(retry_sleep)
