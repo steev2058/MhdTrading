@@ -183,10 +183,37 @@ class TradingRunner:
     def _pnl_text(self) -> str:
         pnl = self.broker.get_pnl()
         lines = [f"mode={pnl.get('mode')} | positions={pnl.get('positions')} | open_pnl={pnl.get('open_pnl')}"]
-        if self.closed_trade_log:
-            lines.append("سجل التداول (آخر الصفقات):")
-            for t in list(self.closed_trade_log)[-8:]:
-                lines.append(f"- {t.get('symbol')} | lot={t.get('lot'):.2f} | pnl={t.get('pnl'):+.2f}")
+
+        # Persistent daily log from trade_journal.csv (survives restarts)
+        today = datetime.now(timezone.utc).date().isoformat()
+        daily = []
+        try:
+            with open("logs/trade_journal.csv", newline="", encoding="utf-8") as f:
+                r = csv.DictReader(f)
+                for row in r:
+                    if not str(row.get("ts", "")).startswith(today):
+                        continue
+                    if str(row.get("action", "")).strip().lower() != "close":
+                        continue
+                    sym = str(row.get("symbol", "") or "")
+                    lot = str(row.get("lot", "") or "")
+                    comment = str(row.get("comment", "") or "").lower()
+                    if "tp_hit" in comment:
+                        outcome = "ربح ✅"
+                    elif "sl_hit" in comment:
+                        outcome = "خسارة ❌"
+                    else:
+                        outcome = comment or "إغلاق"
+                    daily.append((sym, lot, outcome))
+        except Exception:
+            pass
+
+        if daily:
+            lines.append("سجل تداول اليوم:")
+            for sym, lot, outcome in daily[-10:]:
+                lot_text = lot if lot else "-"
+                lines.append(f"- {sym} | lot={lot_text} | {outcome}")
+
         return "\n".join(lines)
 
     def _close_all(self) -> str:
