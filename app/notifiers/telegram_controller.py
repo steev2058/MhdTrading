@@ -13,7 +13,7 @@ class TelegramController:
                 ["❗ الحالة", "💰 الرصيد", "📊 trades_today"],
                 ["📈 ربح/خسارة"],
                 ["ICT", "ICT PRO", "🚀 ON SCALPING"],
-                ["⛔ إيقاف التلقائي", "⭕ OFF SCALPING"],
+                ["⛔ إيقاف الكل"],
                 ["0.01", "0.02", "0.03"],
                 ["⚙️ المخاطرة", "🧠 الاستراتيجيات"],
                 ["🥇 XAUUSD", "💱 FOREX"],
@@ -143,12 +143,10 @@ class TelegramController:
             return await update.message.reply_text(self.callbacks["ict_on"]())
         if txt == 'ICT PRO':
             return await update.message.reply_text(self.callbacks["ict_pro_on"]())
-        if txt == '⛔ إيقاف التلقائي':
+        if txt in {'⛔ إيقاف التلقائي', '⛔ إيقاف الكل'}:
             return await self.cmd_auto_off(update, context)
         if txt == '🚀 ON SCALPING':
             return await update.message.reply_text(self.callbacks["scalp_on"]())
-        if txt == '⭕ OFF SCALPING':
-            return await update.message.reply_text(self.callbacks["scalp_off"]())
         if txt == '⚙️ المخاطرة':
             return await self.cmd_risk(update, context)
         if txt == '🛡️ إعداد آمن (Safe Preset)':
