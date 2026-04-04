@@ -327,6 +327,12 @@ class TradingRunner:
         except Exception as e:
             self.audit.log("news_feed_error", {"error": str(e)})
 
+    def _is_symbol_news_window(self, symbol: str, now_ts: float, pre_sec: int = 90, post_sec: int = 180) -> bool:
+        for ev_ts, _title, _ccy in self.news_events_by_symbol.get(symbol, []):
+            if (float(ev_ts) - pre_sec) <= now_ts <= (float(ev_ts) + post_sec):
+                return True
+        return False
+
     def _today_trade_counts(self) -> tuple[int, int, int]:
         # Prefer MT5/bridge day outcomes so counts survive restarts.
         try:
@@ -800,11 +806,16 @@ class TradingRunner:
 
             # Scalping fast take: if profit is at/above target (or slipped above), close immediately.
             if bool(ctx.get("is_scalp", False)):
-                scalp_target = float(ctx.get("reward_usd", 2.0) or 2.0)
-                if profit >= scalp_target:
+                now_ts = datetime.now(timezone.utc).timestamp()
+                in_news_window = self._is_symbol_news_window(symbol, now_ts)
+                scalp_target = 1.0 if in_news_window else float(ctx.get("reward_usd", 2.0) or 2.0)
+                profit_jump = profit - float(ctx.get("last_profit", 0.0) or 0.0)
+                strong_slippage_gain = in_news_window and profit_jump >= 1.0
+                if profit >= scalp_target or strong_slippage_gain:
                     close_res = self.broker.close_ticket(ticket)
                     if close_res.get("ok"):
-                        await self.notifier.send(f"⚡ scalp quick take | #{ticket} profit≈${profit:.2f}")
+                        tag = "news-slip" if strong_slippage_gain else "quick"
+                        await self.notifier.send(f"⚡ scalp {tag} take | #{ticket} profit≈${profit:.2f}")
                     continue
 
 
