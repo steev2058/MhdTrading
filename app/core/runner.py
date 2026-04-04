@@ -1270,17 +1270,17 @@ class TradingRunner:
                         last_price = float(market.get("last_price", 0.0) or 0.0)
                         atr_pct = float(market.get("atr_pct", 0.0) or 0.0)
                         est_move_points = ((atr_pct * last_price) / point_size) if (point_size > 0 and last_price > 0) else 0.0
-                        high_liquidity_spike = est_move_points > 25.0
+                        high_liquidity_spike = est_move_points > 120.0
 
                         # Scalping-only spread guard: block entries if spread > 30 points.
                         if self.scalping_mode_enabled:
                             bid = float(market.get("bid", 0.0) or 0.0)
                             ask = float(market.get("ask", 0.0) or 0.0)
                             spread_points = ((ask - bid) / point_size) if (point_size > 0 and ask > 0 and bid > 0) else 0.0
-                            if spread_points > 31.0:
+                            if spread_points > 50.0:
                                 if (now - self.last_no_trade_notify_ts) >= 30:
                                     self.last_no_trade_notify_ts = now
-                                    await self.notifier.send(f"⚠️ تنبيه سبريد السكالب: السبريد {spread_points:.1f} > 31 نقطة، تم منع الدخول")
+                                    await self.notifier.send(f"⚠️ تنبيه سبريد السكالب: السبريد {spread_points:.1f} > 50 نقطة، تم منع الدخول")
                                 await asyncio.sleep(settings.tick_interval_seconds)
                                 continue
                         if self.scalping_mode_enabled and (bool(market.get("news_high_impact", False)) or high_liquidity_spike):
