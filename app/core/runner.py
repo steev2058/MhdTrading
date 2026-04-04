@@ -217,12 +217,10 @@ class TradingRunner:
         self.risk_mode = "conservative"
         self.strict_point_value_validation = False
         self.require_protected_execution = True
-        self.risk.min_lot = 0.01
-        self.risk.max_lot = 0.01
-        self.risk.usd_stop_per_0_01_lot = 5.0
+        # Keep last selected lot/risk profile (0.01/0.02/0.03) as-is.
         self.risk.rr_ratio = 3.0
-        self.audit.log("ict_on", {"mode": "classic"})
-        return "✅ ICT ON (Classic)"
+        self.audit.log("ict_on", {"mode": "classic", "lot_min": self.risk.min_lot, "lot_max": self.risk.max_lot, "sl_per_001": self.risk.usd_stop_per_0_01_lot})
+        return f"✅ ICT ON (Classic) | using profile lot={self.risk.min_lot:.2f}"
 
     def _ict_pro_on(self) -> str:
         self.auto_enabled = True
@@ -231,12 +229,10 @@ class TradingRunner:
         self.risk_mode = "conservative"
         self.strict_point_value_validation = False
         self.require_protected_execution = True
-        self.risk.min_lot = 0.01
-        self.risk.max_lot = 0.01
-        self.risk.usd_stop_per_0_01_lot = 5.0
+        # Keep last selected lot/risk profile (0.01/0.02/0.03) as-is.
         self.risk.rr_ratio = 3.0
-        self.audit.log("ict_on", {"mode": "pro"})
-        return "✅ ICT PRO ON"
+        self.audit.log("ict_on", {"mode": "pro", "lot_min": self.risk.min_lot, "lot_max": self.risk.max_lot, "sl_per_001": self.risk.usd_stop_per_0_01_lot})
+        return f"✅ ICT PRO ON | using profile lot={self.risk.min_lot:.2f}"
 
     def _auto_off(self) -> str:
         self.auto_enabled = False
