@@ -2,8 +2,10 @@ import asyncio
 import logging
 import csv
 import json
+import xml.etree.ElementTree as ET
 from pathlib import Path
 from datetime import datetime, timezone
+from urllib.request import urlopen
 from zoneinfo import ZoneInfo
 from collections import defaultdict, deque
 
@@ -52,6 +54,9 @@ class TradingRunner:
         self.news_block_until_ts = 0.0
         self.scalp_symbol_block_until_ts = {}
         self.scalp_symbol_resume_notified = {}
+        self.news_events_by_symbol = {}
+        self.news_notified_keys = set()
+        self.last_news_fetch_ts = 0.0
         self.watch_symbols = [s.strip() for s in str(settings.watch_symbols or '').split(',') if s.strip()]
         self.risk_mode = (settings.risk_mode or "balanced").lower().strip()
         # Fallback-safe by default: do not hard-block when broker point metadata is missing.
@@ -281,6 +286,46 @@ class TradingRunner:
             self._day_state_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
         except Exception:
             pass
+
+    def _symbol_matches_currency(self, symbol: str, ccy: str) -> bool:
+        s = str(symbol or "").upper()
+        c = str(ccy or "").upper()
+        if not c:
+            return False
+        if c == "USD":
+            return any(x in s for x in ["XAUUSD", "XAGUSD", "EURUSD", "GBPUSD", "AUDUSD", "USDJPY", "USDCAD", "EURGBP", "AUDJPY", "AUDCAD", "BTCUSD", "ETHUSD", "BRENT"])
+        return c in s
+
+    def _refresh_forexfactory_events(self, now_ts: float):
+        if (now_ts - self.last_news_fetch_ts) < 600:
+            return
+        self.last_news_fetch_ts = now_ts
+        try:
+            url = "https://nfs.faireconomy.media/ff_calendar_thisweek.xml"
+            raw = urlopen(url, timeout=8).read()
+            root = ET.fromstring(raw)
+            out = {}
+            for item in root.findall(".//event"):
+                impact = str(item.findtext("impact", "") or "").lower()
+                if "high" not in impact:
+                    continue
+                ccy = str(item.findtext("country", "") or "").strip().upper()
+                d = str(item.findtext("date", "") or "").strip()
+                t = str(item.findtext("time", "") or "").strip().lower()
+                if not d or not t:
+                    continue
+                try:
+                    dt = datetime.strptime(f"{d} {t}", "%m-%d-%Y %I:%M%p").replace(tzinfo=timezone.utc)
+                except Exception:
+                    continue
+                ts = dt.timestamp()
+                title = str(item.findtext("title", "") or "High Impact Event")
+                for sym in (self.watch_symbols or [settings.auto_default_symbol]):
+                    if self._symbol_matches_currency(sym, ccy):
+                        out.setdefault(sym, []).append((ts, title, ccy))
+            self.news_events_by_symbol = out
+        except Exception as e:
+            self.audit.log("news_feed_error", {"error": str(e)})
 
     def _today_trade_counts(self) -> tuple[int, int, int]:
         # Prefer MT5/bridge day outcomes so counts survive restarts.
@@ -1124,6 +1169,7 @@ class TradingRunner:
             now = datetime.now(timezone.utc).timestamp()
             try:
                 self._update_price_history()
+                self._refresh_forexfactory_events(now)
                 self._roll_day_if_needed(now)
                 self._check_daily_drawdown_stop(now)
                 self._check_daily_profit_lock(now)
@@ -1235,6 +1281,14 @@ class TradingRunner:
 
                                 for sym in watch_symbols:
                                     chosen_market = self._build_market_context(sym)
+
+                                    # Per-symbol high-impact news alerts (ForexFactory feed)
+                                    for ev_ts, ev_title, ev_ccy in self.news_events_by_symbol.get(sym, []):
+                                        if abs(now - float(ev_ts)) <= 120:
+                                            ev_key = f"{sym}:{int(ev_ts)}"
+                                            if ev_key not in self.news_notified_keys:
+                                                self.news_notified_keys.add(ev_key)
+                                                await self.notifier.send(f"📰 خبر قوي على {sym} ({ev_ccy})\n{ev_title}\n⚡ سيتم التداول بحذر على هذا الرمز فقط")
 
                                     # Normal mode: ICT concepts pipeline only (always when auto is ON).
                                     if self.auto_enabled and (not has_normal_open):
