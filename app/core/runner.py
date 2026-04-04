@@ -65,6 +65,7 @@ class TradingRunner:
         self.price_history = defaultdict(lambda: deque(maxlen=200))
         self.strategy_stats = defaultdict(lambda: {"wins": 0, "losses": 0, "n": 0})
         self.open_trade_ctx = {}  # ticket -> context
+        self.closed_trade_log = deque(maxlen=30)
         self.day_start_balance = None
         self.day_key = datetime.now(timezone.utc).date().isoformat()
         self._day_state_path = Path("logs/day_state.json")
@@ -181,7 +182,12 @@ class TradingRunner:
 
     def _pnl_text(self) -> str:
         pnl = self.broker.get_pnl()
-        return f"mode={pnl.get('mode')} | positions={pnl.get('positions')} | open_pnl={pnl.get('open_pnl')}"
+        lines = [f"mode={pnl.get('mode')} | positions={pnl.get('positions')} | open_pnl={pnl.get('open_pnl')}"]
+        if self.closed_trade_log:
+            lines.append("سجل التداول (آخر الصفقات):")
+            for t in list(self.closed_trade_log)[-8:]:
+                lines.append(f"- {t.get('symbol')} | lot={t.get('lot'):.2f} | pnl={t.get('pnl'):+.2f}")
+        return "\n".join(lines)
 
     def _close_all(self) -> str:
         res = self.broker.close_all_positions()
@@ -872,7 +878,9 @@ class TradingRunner:
                             self.loss_cooldown_until_ts = datetime.now(timezone.utc).timestamp() + 180
                             self.consecutive_losses = 0
                             await self.notifier.send("⏸️ Cooling down 3m after 2 consecutive losses")
-                self.journal.append("close", {"ok": True, "comment": outcome}, symbol=str(c.get("symbol", "")), side="", lot="", ticket=t)
+                lot_closed = float(c.get("volume", 0.0) or 0.0)
+                self.closed_trade_log.append({"symbol": str(c.get("symbol", "")), "lot": lot_closed, "pnl": pnl, "ticket": t})
+                self.journal.append("close", {"ok": True, "comment": outcome}, symbol=str(c.get("symbol", "")), side="", lot=str(lot_closed), ticket=t)
                 await self.notifier.send(f"✅ trade closed | #{t} strategy={st_name} pnl≈{pnl:.2f} | {outcome}")
 
         for p in positions:
