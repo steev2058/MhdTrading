@@ -152,7 +152,7 @@ class TradingRunner:
         primary_symbol = self.watch_symbols[0] if self.watch_symbols else settings.auto_default_symbol
         return (
             f"mode={self.mode} | paused={self.paused} | auto={self.auto_enabled} | "
-            f"ict_mode={self.ict_mode} | scalp={self.scalping_mode_enabled} | risk_mode={self.risk_mode} | "
+            f"scalp={self.scalping_mode_enabled} | ict_mode={self.ict_mode} | risk_mode={self.risk_mode} | "
             f"symbol={primary_symbol} | strategies={len(self.strategies)}"
         )
 
