@@ -214,7 +214,6 @@ class TradingRunner:
         self.auto_enabled = True
         self.ict_mode = "classic"
         self.risk.scalping_mode = False
-        self.risk_mode = "conservative"
         self.strict_point_value_validation = False
         self.require_protected_execution = True
         # Keep last selected lot/risk profile (0.01/0.02/0.03) as-is.
@@ -226,7 +225,6 @@ class TradingRunner:
         self.auto_enabled = True
         self.ict_mode = "pro"
         self.risk.scalping_mode = False
-        self.risk_mode = "conservative"
         self.strict_point_value_validation = False
         self.require_protected_execution = True
         # Keep last selected lot/risk profile (0.01/0.02/0.03) as-is.
@@ -415,18 +413,14 @@ class TradingRunner:
         return "✅ watch_symbols=" + ",".join(self.watch_symbols)
 
     def _risk_text(self) -> str:
-        if self.risk_mode == "aggressive":
-            vol = 0.02
-        elif self.risk_mode in {"conservative", "safe"}:
-            vol = 0.01
-        else:
-            vol = 0.01
-        risk_usd = vol * 500
+        min_l = float(getattr(self.risk, 'min_lot', 0.01) or 0.01)
+        max_l = float(getattr(self.risk, 'max_lot', min_l) or min_l)
+        vol = min_l if abs(min_l - max_l) < 1e-9 else min_l
         rr = float(getattr(self.risk, 'rr_ratio', settings.rr_ratio) or settings.rr_ratio)
         stop_per_001 = float(getattr(self.risk, 'usd_stop_per_0_01_lot', settings.usd_stop_per_0_01_lot) or settings.usd_stop_per_0_01_lot)
         risk_usd = (vol / 0.01) * stop_per_001
         reward_usd = risk_usd * rr
-        return f"risk_mode={self.risk_mode} | volume={vol} | risk=${risk_usd:.2f} | reward=${reward_usd:.2f} | RR=1:{rr:g} | sl_usd_per_0.01=${stop_per_001:.2f} | strict_point_value={self.strict_point_value_validation} | require_protected={self.require_protected_execution} | paper_policy={settings.paper_valuation_policy}"
+        return f"risk_mode={self.risk_mode} | volume={vol:.2f} | risk=${risk_usd:.2f} | reward=${reward_usd:.2f} | RR=1:{rr:g} | sl_usd_per_0.01=${stop_per_001:.2f} | strict_point_value={self.strict_point_value_validation} | require_protected={self.require_protected_execution} | paper_policy={settings.paper_valuation_policy}"
 
     def _set_risk_mode(self, mode: str) -> str:
         m = (mode or "").lower().strip()
