@@ -277,8 +277,8 @@ class TradingRunner:
         self.risk.scalping_mode = False
         if "scalper" in self.strategy_enabled:
             self.strategy_enabled["scalper"] = True
-        self.audit.log("scalp_on", {"lot": 0.08, "tp_usd": 2.0, "sl_mode": "none", "parallel_with_auto": True})
-        return "🚀 ON SCALPING | independent mode enabled | if normal is open, scalp follows same symbol"
+        self.audit.log("scalp_on", {"lot_profile": "per_symbol", "tp_usd": 2.0, "sl_mode": "none", "parallel_with_auto": True})
+        return "🚀 ON SCALPING | lot per symbol active | TP=$2 | SL=none"
 
     def _scalp_off(self) -> str:
         self.scalping_mode_enabled = False
@@ -322,6 +322,17 @@ class TradingRunner:
         if c == "USD":
             return any(x in s for x in ["XAUUSD", "XAGUSD", "EURUSD", "GBPUSD", "AUDUSD", "USDJPY", "USDCAD", "EURGBP", "AUDJPY", "AUDCAD", "BTCUSD", "ETHUSD", "BRENT"])
         return c in s
+
+    def _scalp_lot_for_symbol(self, symbol: str) -> float:
+        s = str(symbol or "").upper()
+        if "XAUUSD" in s or "XAGUSD" in s:
+            return 0.08
+        if "BRENT" in s or "WTI" in s or "OIL" in s:
+            return 0.15
+        if "BTCUSD" in s or "ETHUSD" in s:
+            return 0.4
+        # FOREX bucket
+        return 0.4
 
     def _refresh_forexfactory_events(self, now_ts: float):
         if (now_ts - self.last_news_fetch_ts) < 600:
@@ -1435,7 +1446,7 @@ class TradingRunner:
                                         intent = risk_result.intent
                                         exec_market = dict(chosen_market)
                                         if is_scalp_candidate:
-                                            intent.lot_size = 0.08
+                                            intent.lot_size = float(self._scalp_lot_for_symbol(symbol))
                                             intent.stop_loss_usd = 0.0
                                             intent.take_profit_usd = 2.0
                                             exec_market["scalping_no_sl"] = True
