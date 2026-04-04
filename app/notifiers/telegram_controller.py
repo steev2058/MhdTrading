@@ -15,7 +15,7 @@ class TelegramController:
                 ["ICT", "ICT PRO", "🚀 ON SCALPING"],
                 ["⛔ إيقاف الكل"],
                 ["0.01", "0.02", "0.03"],
-                ["⚙️ المخاطرة", "🧠 الاستراتيجيات"],
+                ["⚙️ المخاطرة"],
                 ["🥇 XAUUSD", "💱 FOREX"],
                 ["🪙 CRYPTO", "🛢️ OIL"],
                 ["🧩 X X X X"],
