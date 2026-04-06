@@ -518,13 +518,13 @@ class TradingRunner:
         return f"today pnl=${delta:.2f} ({pct:.2f}%) | baseline=${base:.2f} | balance=${cur:.2f}"
 
     def _strategies(self) -> str:
-        lines = ["strategies:"]
-        for s in self.strategies:
-            st = self.strategy_stats.get(s.name, {"wins": 0, "losses": 0, "n": 0})
-            en = self.strategy_enabled.get(s.name, True)
-            wr = (st["wins"] / st["n"] * 100.0) if st["n"] else 0.0
-            lines.append(f"- {s.name}: {'ON' if en else 'OFF'} | n={st['n']} | wr={wr:.1f}%")
-        return "\n".join(lines)
+        st = self.strategy_stats.get("ema_rsi_atr", {"wins": 0, "losses": 0, "n": 0})
+        wr = (st["wins"] / st["n"] * 100.0) if st["n"] else 0.0
+        return "\n".join([
+            "strategies:",
+            f"- ema_rsi_atr_only: {'ON' if self.auto_enabled else 'OFF'} | n={st['n']} | wr={wr:.1f}%",
+            "- rules: EMA9/EMA21 + RSI14 + ATR14 + EMA200",
+        ])
 
     async def _auto_toggle_scalper(self, market: dict):
         # Scalper is forced ON دائمًا by user preference.
@@ -962,6 +962,58 @@ class TradingRunner:
             candles.append({"open": c[0], "high": max(c), "low": min(c), "close": c[-1]})
         return candles
 
+    def _atr(self, prices: list[float], period: int = 14) -> float:
+        if len(prices) < period + 1:
+            return 0.0
+        trs = [abs(prices[i] - prices[i - 1]) for i in range(1, len(prices))]
+        tail = trs[-period:]
+        return sum(tail) / max(len(tail), 1)
+
+    def _ema_rsi_atr_signal(self, symbol: str) -> tuple[str, float, dict]:
+        series = list(self.price_history.get(symbol, []))
+        if len(series) < 220:
+            return "hold", 0.0, {"reason": "insufficient_data"}
+
+        last = float(series[-1])
+        if last <= 0:
+            return "hold", 0.0, {"reason": "invalid_price"}
+
+        ema9 = self._ema(series, 9)
+        ema21 = self._ema(series, 21)
+        ema200 = self._ema(series, 200)
+        prev_ema9 = self._ema(series[:-1], 9)
+        prev_ema21 = self._ema(series[:-1], 21)
+
+        rsi_now = self._rsi(series, 14)
+        rsi_prev = self._rsi(series[:-1], 14)
+
+        atr14 = self._atr(series, 14)
+        atr_ref = self._atr(series, 40)
+        atr_ok = atr14 > max(atr_ref, 1e-9)
+
+        long_ok = (
+            last > ema200 and
+            prev_ema9 <= prev_ema21 and ema9 > ema21 and
+            rsi_prev <= 35.0 and rsi_now > 35.0 and
+            atr_ok
+        )
+        short_ok = (
+            last < ema200 and
+            prev_ema9 >= prev_ema21 and ema9 < ema21 and
+            rsi_prev >= 65.0 and rsi_now < 65.0 and
+            atr_ok
+        )
+
+        meta = {
+            "ema9": ema9, "ema21": ema21, "ema200": ema200,
+            "rsi14": rsi_now, "atr14": atr14, "atr_ref": atr_ref,
+        }
+        if long_ok and not short_ok:
+            return "buy", 0.62, meta
+        if short_ok and not long_ok:
+            return "sell", 0.62, meta
+        return "hold", 0.0, meta
+
     def _sr_level_from_candles(self, candles: list[dict]) -> tuple[float, float]:
         if not candles:
             return 0.0, 0.0
@@ -1347,6 +1399,50 @@ class TradingRunner:
                                 for sym in watch_symbols:
                                     chosen_market = self._build_market_context(sym)
 
+                                    # Primary strategy (user request): EMA9/EMA21 + RSI14 + ATR14 + EMA200 only.
+                                    sig_side, sig_conf, sig_meta = self._ema_rsi_atr_signal(sym)
+                                    if sig_side in {"buy", "sell"} and not has_normal_open:
+                                        decision = type("D", (), {"final_action": sig_side.upper(), "symbol": sym})()
+                                        risk_result = self.risk.build_execution_intent(
+                                            account_state=bal,
+                                            symbol_state={
+                                                "symbol": sym,
+                                                "point_value": chosen_market.get("point_value", 0.0),
+                                                "point_size": chosen_market.get("point_size", 0.0),
+                                            },
+                                            unified_decision=decision,
+                                            mode=self.mode,
+                                            risk_mode=self.risk_mode,
+                                            strict_point_value_validation=self.strict_point_value_validation,
+                                            risk_percent_override=float(settings.risk_percent_per_trade),
+                                        )
+                                        if risk_result.ok and risk_result.intent:
+                                            intent = risk_result.intent
+                                            res = self._execute_intent_with_protection(intent, chosen_market)
+                                            self.audit.log("auto_open_ema_rsi_atr", {"symbol": sym, "confidence": sig_conf, "meta": sig_meta, "intent": intent.model_dump(), "result": res})
+                                            self.last_auto_ts = now
+                                            traded = bool(res.get("success"))
+                                            if traded:
+                                                if res.get("ticket_id") and self.mode == "live":
+                                                    self.open_trade_ctx[int(res.get("ticket_id"))] = {
+                                                        "strategy": "ema_rsi_atr",
+                                                        "risk_usd": float(intent.stop_loss_usd),
+                                                        "reward_usd": float(intent.take_profit_usd),
+                                                        "sl_points": float(res.get("stop_loss_points", 0.0) or 0.0),
+                                                        "tp_points": float(res.get("take_profit_points", 0.0) or 0.0),
+                                                        "volume": float(intent.lot_size),
+                                                        "symbol": sym,
+                                                        "breakeven_done": False,
+                                                        "profit_lock_done": False,
+                                                        "profit_lock_stage": 0,
+                                                        "partial_done": False,
+                                                        "trailing_announced": False,
+                                                        "last_profit": 0.0,
+                                                        "is_scalp": False,
+                                                    }
+                                                await self.notifier.send(f"✅ EXECUTED {sym} {intent.action} | EMA/RSI/ATR | lot={intent.lot_size} | SL=${intent.stop_loss_usd:.2f} | TP=${intent.take_profit_usd:.2f} | ticket={res.get('ticket_id')}")
+                                                break
+
                                     # Per-symbol high-impact news alerts (ForexFactory feed)
                                     for ev_ts, ev_title, ev_ccy in self.news_events_by_symbol.get(sym, []):
                                         if abs(now - float(ev_ts)) <= 120:
@@ -1464,6 +1560,9 @@ class TradingRunner:
                                                 await self.notifier.send(f"✅ EXECUTED {sym} {intent.action} | ICT | lot={intent.lot_size} | SL=${intent.stop_loss_usd:.2f} | TP=${intent.take_profit_usd:.2f} | conf={sr_conf:.2f} | ticket={res.get('ticket_id')}")
                                                 break
                                         continue
+
+                                    # User requested to remove legacy strategies; skip legacy strategy pipelines.
+                                    continue
 
                                     # backward-compatible local strategy path when external agents disabled
                                     if (not settings.dexter_enabled) and (not settings.trading_agents_enabled):
