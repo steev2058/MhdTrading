@@ -512,13 +512,11 @@ class TradingRunner:
 
     def _strategies(self) -> str:
         lines = ["strategies:"]
-        st_sr = self.strategy_stats.get("ict_concepts", {"wins": 0, "losses": 0, "n": 0})
-        wr_sr = (st_sr["wins"] / st_sr["n"] * 100.0) if st_sr["n"] else 0.0
-        lines.append(f"- ICT ({self.ict_mode}): {'ON' if self.auto_enabled else 'OFF'} | n={st_sr['n']} | wr={wr_sr:.1f}%")
-
-        st_scalp = self.strategy_stats.get("scalper", {"wins": 0, "losses": 0, "n": 0})
-        wr_scalp = (st_scalp["wins"] / st_scalp["n"] * 100.0) if st_scalp["n"] else 0.0
-        lines.append(f"- scalping_mode: {'ON' if self.scalping_mode_enabled else 'OFF'} | n={st_scalp['n']} | wr={wr_scalp:.1f}%")
+        for s in self.strategies:
+            st = self.strategy_stats.get(s.name, {"wins": 0, "losses": 0, "n": 0})
+            en = self.strategy_enabled.get(s.name, True)
+            wr = (st["wins"] / st["n"] * 100.0) if st["n"] else 0.0
+            lines.append(f"- {s.name}: {'ON' if en else 'OFF'} | n={st['n']} | wr={wr:.1f}%")
         return "\n".join(lines)
 
     async def _auto_toggle_scalper(self, market: dict):
@@ -1407,7 +1405,7 @@ class TradingRunner:
                                                         break
 
                                     # Normal mode: ICT concepts pipeline only (always when auto is ON).
-                                    if self.auto_enabled and (not has_normal_open):
+                                    if self.auto_enabled and (not has_normal_open) and False:
                                         if self.ict_mode == "pro":
                                             sr_side, sr_conf, sr_meta = self._ict_pro_signal(sym)
                                         else:
@@ -1462,9 +1460,6 @@ class TradingRunner:
                                     if (not settings.dexter_enabled) and (not settings.trading_agents_enabled):
                                         local_best = None
                                         for st in active:
-                                            # Hard rule: when auto is ON, normal entries must come from ICT only.
-                                            if self.auto_enabled and st.name != "scalper":
-                                                continue
                                             sigs = await st.generate(chosen_market)
                                             if not sigs:
                                                 continue
