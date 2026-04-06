@@ -862,6 +862,19 @@ class TradingRunner:
                         await self.notifier.send(f"⚡ scalp {tag} take | #{ticket} profit≈${profit:.2f}")
                     continue
 
+            # ICT intraday take (between swing and scalping):
+            # close earlier than full 1:3 TP, but slower than pure scalping.
+            st_name = str(ctx.get("strategy", "") or "")
+            if (not bool(ctx.get("is_scalp", False))) and st_name in {"ict_concepts", "ict_pro"}:
+                risk_usd = float(ctx.get("risk_usd", 0.0) or 0.0)
+                if risk_usd > 0:
+                    intraday_target = 1.5 * risk_usd
+                    if profit >= intraday_target:
+                        close_res = self.broker.close_ticket(ticket)
+                        if close_res.get("ok"):
+                            await self.notifier.send(f"⚡ ICT intraday take | #{ticket} profit≈${profit:.2f}")
+                        continue
+
 
             # Staged profit lock (user request):
             # +$7 -> SL +$1, +$10 -> SL +$3, +$12 -> SL +$5
@@ -1426,7 +1439,7 @@ class TradingRunner:
                                             if traded:
                                                 if res.get("ticket_id") and self.mode == "live":
                                                     self.open_trade_ctx[int(res.get("ticket_id"))] = {
-                                                        "strategy": "ict_concepts",
+                                                        "strategy": "ict_pro" if self.ict_mode == "pro" else "ict_concepts",
                                                         "risk_usd": float(intent.stop_loss_usd),
                                                         "reward_usd": float(intent.take_profit_usd),
                                                         "sl_points": float(res.get("stop_loss_points", 0.0) or 0.0),
