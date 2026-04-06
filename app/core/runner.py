@@ -50,6 +50,7 @@ class TradingRunner:
         self.loss_cooldown_until_ts = 0.0
         self.scalping_mode_enabled = False
         self.ict_mode = "off"  # off|classic|pro
+        self.mode_cycle_state = -1
         self.scalping_block_until_ts = 0.0
         self.news_block_until_ts = 0.0
         self.scalp_symbol_block_until_ts = {}
@@ -90,6 +91,7 @@ class TradingRunner:
                 "auto_off": self._auto_off,
                 "ict_on": self._ict_on,
                 "ict_pro_on": self._ict_pro_on,
+                "mode_cycle": self._mode_cycle,
                 "scalp_on": self._scalp_on,
                 "scalp_off": self._scalp_off,
                 "report": self._report,
@@ -279,6 +281,19 @@ class TradingRunner:
             self.strategy_enabled["scalper"] = True
         self.audit.log("scalp_on", {"lot_profile": "per_symbol", "tp_usd": 2.0, "sl_mode": "none", "parallel_with_auto": True})
         return "🚀 ON SCALPING | lot per symbol active | TP=$2 | SL=none"
+
+    def _mode_cycle(self) -> str:
+        # Single-button mode switch: ICT -> ICT PRO -> SCALPING
+        self.mode_cycle_state = (self.mode_cycle_state + 1) % 3
+        if self.mode_cycle_state == 0:
+            self.scalping_mode_enabled = False
+            return self._ict_on()
+        if self.mode_cycle_state == 1:
+            self.scalping_mode_enabled = False
+            return self._ict_pro_on()
+        self.auto_enabled = False
+        self.ict_mode = "off"
+        return self._scalp_on()
 
     def _scalp_off(self) -> str:
         self.scalping_mode_enabled = False
