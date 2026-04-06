@@ -270,7 +270,7 @@ class TradingRunner:
         self.scalping_mode_enabled = False
         self.ict_mode = "off"
         self.audit.log("auto_off", {"all_stopped": True})
-        return "🛑 تم إيقاف كل الأنماط (ICT/ICT PRO/SCALPING)"
+        return "🛑 تم إيقاف التشغيل التلقائي لكل الاستراتيجيات"
 
     def _scalp_on(self) -> str:
         self.scalping_mode_enabled = True
