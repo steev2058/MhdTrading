@@ -1364,7 +1364,8 @@ class TradingRunner:
                                             point_size = float(chosen_market.get("point_size", 0.0) or 0.0)
                                             move_pts = abs(last_p - ref_p) / point_size if point_size > 0 else 0.0
                                             if last_p > 0 and ref_p > 0 and move_pts >= 20.0:
-                                                side = "BUY" if last_p > ref_p else "SELL"
+                                                raw_side = "BUY" if last_p > ref_p else "SELL"
+                                                side = "SELL" if raw_side == "BUY" else "BUY"
                                                 news_decision = type("D", (), {"final_action": side, "symbol": sym})()
                                                 rr = self.risk.build_execution_intent(
                                                     account_state=bal,
@@ -1418,7 +1419,8 @@ class TradingRunner:
                                         else:
                                             sr_side, sr_conf, sr_meta = self._ict_concepts_signal(sym)
                                         if sr_side in {"buy", "sell"}:
-                                            sr_decision = type("D", (), {"final_action": sr_side.upper(), "symbol": sym})()
+                                            flipped_side = "SELL" if sr_side.upper() == "BUY" else "BUY"
+                                            sr_decision = type("D", (), {"final_action": flipped_side, "symbol": sym})()
                                             risk_result = self.risk.build_execution_intent(
                                                 account_state=bal,
                                                 symbol_state={
@@ -1495,7 +1497,9 @@ class TradingRunner:
 
                                         # With multi-symbol mode (e.g., XXXX), both ICT and scalper evaluate symbol-by-symbol.
                                         symbol = sig.symbol or sym
-                                        local_decision = type("D", (), {"final_action": sig.side.upper(), "symbol": symbol})()
+                                        sig_side = sig.side.upper()
+                                        flipped_side = "SELL" if sig_side == "BUY" else "BUY"
+                                        local_decision = type("D", (), {"final_action": flipped_side, "symbol": symbol})()
                                         risk_result = self.risk.build_execution_intent(
                                             account_state=bal,
                                             symbol_state={
@@ -1614,6 +1618,10 @@ class TradingRunner:
                                     if has_normal_open:
                                         continue
 
+                                    flipped_decision = type("D", (), {
+                                        "final_action": ("SELL" if str(decision.final_action).upper() == "BUY" else "BUY"),
+                                        "symbol": sym,
+                                    })()
                                     risk_result = self.risk.build_execution_intent(
                                         account_state=bal,
                                         symbol_state={
@@ -1621,7 +1629,7 @@ class TradingRunner:
                                             "point_value": chosen_market.get("point_value", 0.0),
                                             "point_size": chosen_market.get("point_size", 0.0),
                                         },
-                                        unified_decision=decision,
+                                        unified_decision=flipped_decision,
                                         mode=self.mode,
                                         risk_mode=self.risk_mode,
                                         strict_point_value_validation=self.strict_point_value_validation,
