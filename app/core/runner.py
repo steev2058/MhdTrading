@@ -1337,6 +1337,62 @@ class TradingRunner:
                                                 self.news_notified_keys.add(ev_key)
                                                 await self.notifier.send(f"📰 خبر قوي على {sym} ({ev_ccy})\n{ev_title}\n⚡ سيتم التداول بحذر على هذا الرمز فقط")
 
+                                    # News-entry mode for scalping: fast execution after strong post-news displacement.
+                                    if self.scalping_mode_enabled and self._is_symbol_news_window(sym, now):
+                                        series_sym = list(self.price_history.get(sym, []))
+                                        if len(series_sym) >= 8 and not has_scalp_open:
+                                            last_p = float(series_sym[-1] or 0.0)
+                                            ref_p = float(series_sym[-6] or 0.0)
+                                            point_size = float(chosen_market.get("point_size", 0.0) or 0.0)
+                                            move_pts = abs(last_p - ref_p) / point_size if point_size > 0 else 0.0
+                                            if last_p > 0 and ref_p > 0 and move_pts >= 20.0:
+                                                side = "BUY" if last_p > ref_p else "SELL"
+                                                news_decision = type("D", (), {"final_action": side, "symbol": sym})()
+                                                rr = self.risk.build_execution_intent(
+                                                    account_state=bal,
+                                                    symbol_state={
+                                                        "symbol": sym,
+                                                        "point_value": chosen_market.get("point_value", 0.0),
+                                                        "point_size": chosen_market.get("point_size", 0.0),
+                                                    },
+                                                    unified_decision=news_decision,
+                                                    mode=self.mode,
+                                                    risk_mode=self.risk_mode,
+                                                    strict_point_value_validation=self.strict_point_value_validation,
+                                                    risk_percent_override=float(settings.risk_percent_per_trade),
+                                                )
+                                                if rr.ok and rr.intent:
+                                                    intent = rr.intent
+                                                    intent.lot_size = float(self._scalp_lot_for_symbol(sym))
+                                                    intent.stop_loss_usd = 0.0
+                                                    intent.take_profit_usd = 2.0
+                                                    exec_market = dict(chosen_market)
+                                                    exec_market["scalping_no_sl"] = True
+                                                    res = self._execute_intent_with_protection(intent, exec_market)
+                                                    self.audit.log("auto_open_scalp_news", {"symbol": sym, "move_pts": move_pts, "intent": intent.model_dump(), "result": res})
+                                                    self.last_auto_ts = now
+                                                    traded = bool(res.get("success"))
+                                                    if traded:
+                                                        if res.get("ticket_id") and self.mode == "live":
+                                                            self.open_trade_ctx[int(res.get("ticket_id"))] = {
+                                                                "strategy": "scalp_news",
+                                                                "risk_usd": float(intent.stop_loss_usd),
+                                                                "reward_usd": float(intent.take_profit_usd),
+                                                                "sl_points": float(res.get("stop_loss_points", 0.0) or 0.0),
+                                                                "tp_points": float(res.get("take_profit_points", 0.0) or 0.0),
+                                                                "volume": float(intent.lot_size),
+                                                                "symbol": sym,
+                                                                "breakeven_done": False,
+                                                                "profit_lock_done": False,
+                                                                "profit_lock_stage": 0,
+                                                                "partial_done": False,
+                                                                "trailing_announced": False,
+                                                                "last_profit": 0.0,
+                                                                "is_scalp": True,
+                                                            }
+                                                        await self.notifier.send(f"⚡ NEWS SCALP EXECUTED {sym} {side} | lot={intent.lot_size} | TP=$2 | ticket={res.get('ticket_id')}")
+                                                        break
+
                                     # Normal mode: ICT concepts pipeline only (always when auto is ON).
                                     if self.auto_enabled and (not has_normal_open):
                                         if self.ict_mode == "pro":
