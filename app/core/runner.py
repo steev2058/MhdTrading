@@ -164,7 +164,7 @@ class TradingRunner:
         strategies_on = "ON" if self.auto_enabled else "OFF"
         bridge_txt = "ON" if bridge_on else "OFF"
         return (
-            f"mode={self.mode} | paused={self.paused} | bridge={bridge_txt} | "
+            f"paused={self.paused} | bridge={bridge_txt} | "
             f"strategies={strategies_on} | risk_mode={self.risk_mode} | symbol={primary_symbol}"
         )
 
