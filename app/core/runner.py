@@ -156,10 +156,16 @@ class TradingRunner:
 
     def _status_text(self) -> str:
         primary_symbol = self.watch_symbols[0] if self.watch_symbols else settings.auto_default_symbol
+        try:
+            snap = self.broker.get_snapshot() if self.mode == "live" else {}
+            bridge_on = bool((snap or {}).get("connected", False))
+        except Exception:
+            bridge_on = False
+        strategies_on = "ON" if self.auto_enabled else "OFF"
+        bridge_txt = "ON" if bridge_on else "OFF"
         return (
-            f"mode={self.mode} | paused={self.paused} | auto={self.auto_enabled} | "
-            f"scalp={self.scalping_mode_enabled} | ict_mode={self.ict_mode} | risk_mode={self.risk_mode} | "
-            f"symbol={primary_symbol} | strategies={len(self.strategies)}"
+            f"mode={self.mode} | paused={self.paused} | bridge={bridge_txt} | "
+            f"strategies={strategies_on} | risk_mode={self.risk_mode} | symbol={primary_symbol}"
         )
 
     def _positions_text(self) -> str:
