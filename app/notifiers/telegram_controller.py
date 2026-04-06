@@ -13,7 +13,7 @@ class TelegramController:
                 ["❗ الحالة", "⚙️ المخاطرة", "📊 trades_today"],
                 ["📈 ربح/خسارة"],
                 ["▶️ تشغيل البوت"],
-                ["⏸️ إيقاف مؤقت"],
+                ["⏹️ إيقاف البوت"],
                 ["0.01", "0.02", "0.03"],
                 ["🥇 XAUUSD", "💱 FOREX"],
                 ["🪙 CRYPTO", "🛢️ OIL"],
@@ -140,7 +140,7 @@ class TelegramController:
             return await self.cmd_today(update, context)
         if txt == '▶️ تشغيل البوت':
             return await self.cmd_auto_on(update, context)
-        if txt in {'⏸️ إيقاف مؤقت', '⛔ إيقاف التلقائي', '⛔ إيقاف الكل'}:
+        if txt in {'⏹️ إيقاف البوت', '⏸️ إيقاف مؤقت', '⛔ إيقاف التلقائي', '⛔ إيقاف الكل'}:
             return await self.cmd_auto_off(update, context)
         if txt == '⚙️ المخاطرة':
             return await self.cmd_risk(update, context)
