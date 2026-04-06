@@ -1183,8 +1183,8 @@ class TradingRunner:
         if market.get('session') == 'off_hours':
             return "خارج جلسة التداول المحددة"
         if self.auto_enabled and (not self.scalping_mode_enabled):
-            return "إشارة ICT غير مكتملة حالياً (Structure/Liquidity/OB/FVG/CHoCH)"
-        return "لا توجد إشارة ICT/Scalp مكتملة حالياً"
+            return "إشارة EMA/RSI/ATR غير مكتملة حالياً"
+        return "لا توجد إشارة مكتملة حالياً"
 
     def _build_market_context(self, symbol_override: str | None = None) -> dict:
         try:
