@@ -1038,9 +1038,9 @@ class TradingRunner:
         choch_up_1 = c1[-1]["close"] > max(x["high"] for x in c1[-8:-1])
         choch_dn_1 = c1[-1]["close"] < min(x["low"] for x in c1[-8:-1])
         if choch_up_5 and choch_up_1:
-            buy_score += 3
+            buy_score += 2
         if choch_dn_5 and choch_dn_1:
-            sell_score += 3
+            sell_score += 2
 
         meta = {
             "buy_score": buy_score,
@@ -1048,12 +1048,12 @@ class TradingRunner:
             "frames": ["1m", "5m", "15m", "1h", "4h"],
         }
 
-        # Target ~2-5 trades/day with balanced confluence.
-        if buy_score >= 6 and buy_score > sell_score:
-            conf = min(0.92, 0.55 + (buy_score - 6) * 0.05)
+        # Faster ICT profile: slightly lower confluence threshold for quicker entries.
+        if buy_score >= 5 and buy_score > sell_score:
+            conf = min(0.90, 0.53 + (buy_score - 5) * 0.05)
             return "buy", conf, meta
-        if sell_score >= 6 and sell_score > buy_score:
-            conf = min(0.92, 0.55 + (sell_score - 6) * 0.05)
+        if sell_score >= 5 and sell_score > buy_score:
+            conf = min(0.90, 0.53 + (sell_score - 5) * 0.05)
             return "sell", conf, meta
         return "hold", 0.0, meta
 
