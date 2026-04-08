@@ -1116,6 +1116,13 @@ class TradingRunner:
             return "buy", 0.64, meta
         if short_ok and not long_ok:
             return "sell", 0.64, meta
+
+        # Fallback fast mode: keep entries flowing with trend bias when strict setup is absent.
+        if trend_up and rsi_now >= 50.0:
+            return "buy", 0.55, {**meta, "fallback": True}
+        if trend_down and rsi_now <= 50.0:
+            return "sell", 0.55, {**meta, "fallback": True}
+
         return "hold", 0.0, meta
 
     def _sr_level_from_candles(self, candles: list[dict]) -> tuple[float, float]:
