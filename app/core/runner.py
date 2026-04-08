@@ -165,13 +165,26 @@ class TradingRunner:
 
     def _status_text(self) -> str:
         primary_symbol = self.watch_symbols[0] if self.watch_symbols else settings.auto_default_symbol
+        bridge_on = False
         try:
             snap = self.broker.get_snapshot() if self.mode == "live" else {}
-            bridge_on = bool((snap or {}).get("connected", False))
+            connected = bool((snap or {}).get("connected", False))
+            ticks = (snap or {}).get("ticks", {}) or {}
+            has_live_ticks = any(float((t or {}).get("bid", 0.0) or 0.0) > 0 and float((t or {}).get("ask", 0.0) or 0.0) > 0 for t in ticks.values())
+            # freshness check (bridge ts should be recent)
+            fresh = False
+            ts_raw = (snap or {}).get("ts")
+            if ts_raw:
+                try:
+                    ts = datetime.fromisoformat(str(ts_raw).replace("Z", "+00:00"))
+                    fresh = (datetime.now(timezone.utc) - ts).total_seconds() <= 25
+                except Exception:
+                    fresh = False
+            bridge_on = connected and has_live_ticks and fresh
         except Exception:
             bridge_on = False
         strategies_on = "ON" if self.auto_enabled else "OFF"
-        bridge_txt = "متصل" if bridge_on else "متوقف"
+        bridge_txt = "متصل" if bridge_on else "غير متصل"
         return (
             f"paused={self.paused} | bridge={bridge_txt} | "
             f"strategies={strategies_on} | risk_mode={self.risk_mode} | symbol={primary_symbol}"
