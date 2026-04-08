@@ -1081,16 +1081,16 @@ class TradingRunner:
         # ATR14 activity filter on 15m
         atr14_15 = self._atr(close_15, 14)
         atr_ref_15 = self._atr(close_15, 40)
-        atr_ok = atr14_15 > max(atr_ref_15 * 0.85, 1e-9)
+        atr_ok = atr14_15 > max(atr_ref_15 * 0.70, 1e-9)
 
         # Faster entry variant: allow EMA cross with trend+ATR even when RSI bounce is not perfect.
-        fast_long_ok = trend_up and cross_up and atr_ok and (rsi_long_ok or rsi_now > 45.0)
-        fast_short_ok = trend_down and cross_down and atr_ok and (rsi_short_ok or rsi_now < 55.0)
+        fast_long_ok = trend_up and cross_up and atr_ok and (rsi_long_ok or rsi_now > 42.0)
+        fast_short_ok = trend_down and cross_down and atr_ok and (rsi_short_ok or rsi_now < 58.0)
 
         hh20 = max(close_5[-20:])
         ll20 = min(close_5[-20:])
-        kahell_long_ok = trend_up and atr_ok and close_5[-1] >= (hh20 * 0.999) and rsi_now > 47.0
-        kahell_short_ok = trend_down and atr_ok and close_5[-1] <= (ll20 * 1.001) and rsi_now < 53.0
+        kahell_long_ok = trend_up and atr_ok and close_5[-1] >= (hh20 * 0.998) and rsi_now > 45.0
+        kahell_short_ok = trend_down and atr_ok and close_5[-1] <= (ll20 * 1.002) and rsi_now < 55.0
 
         if self.hybrid_mode_enabled:
             long_ok = fast_long_ok or kahell_long_ok
