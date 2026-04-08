@@ -1254,10 +1254,20 @@ class TradingRunner:
         buy_score = int(bos_up) + int(liq_buy) + int(fvg_up) + int(bull_ob_ok)
         sell_score = int(bos_dn) + int(liq_sell) + int(fvg_dn) + int(bear_ob_ok)
 
-        if buy_score >= 2 and buy_score > sell_score:
-            return "buy", 0.62 + (buy_score - 2) * 0.05, {"buy_score": buy_score, "sell_score": sell_score}
-        if sell_score >= 2 and sell_score > buy_score:
-            return "sell", 0.62 + (sell_score - 2) * 0.05, {"buy_score": buy_score, "sell_score": sell_score}
+        # Looser SMC trigger for faster fills
+        if buy_score >= 1 and buy_score > sell_score:
+            return "buy", 0.58 + (buy_score - 1) * 0.05, {"buy_score": buy_score, "sell_score": sell_score, "fast": True}
+        if sell_score >= 1 and sell_score > buy_score:
+            return "sell", 0.58 + (sell_score - 1) * 0.05, {"buy_score": buy_score, "sell_score": sell_score, "fast": True}
+
+        # Fallback: 5m trend bias so bot doesn't stall too long without entries
+        ema21 = self._ema(close5, 21)
+        ema50 = self._ema(close5, 50)
+        if close5[-1] > ema21 > ema50:
+            return "buy", 0.55, {"buy_score": buy_score, "sell_score": sell_score, "fallback": "trend5m"}
+        if close5[-1] < ema21 < ema50:
+            return "sell", 0.55, {"buy_score": buy_score, "sell_score": sell_score, "fallback": "trend5m"}
+
         return "hold", 0.0, {"buy_score": buy_score, "sell_score": sell_score}
 
     def _sr_level_from_candles(self, candles: list[dict]) -> tuple[float, float]:
