@@ -970,48 +970,64 @@ class TradingRunner:
         return sum(tail) / max(len(tail), 1)
 
     def _ema_rsi_atr_signal(self, symbol: str) -> tuple[str, float, dict]:
+        # Scalping-oriented multi-timeframe setup: 15m trend, 5m trigger, 1m RSI confirmation.
         series = list(self.price_history.get(symbol, []))
-        if len(series) < 220:
+        if len(series) < 260:
             return "hold", 0.0, {"reason": "insufficient_data"}
 
-        last = float(series[-1])
+        c1 = self._build_candles_from_prices(series, chunk=1)
+        c5 = self._build_candles_from_prices(series, chunk=5)
+        c15 = self._build_candles_from_prices(series, chunk=15)
+        if len(c1) < 40 or len(c5) < 30 or len(c15) < 220:
+            return "hold", 0.0, {"reason": "insufficient_tf_data"}
+
+        close_1 = [float(x["close"]) for x in c1]
+        close_5 = [float(x["close"]) for x in c5]
+        close_15 = [float(x["close"]) for x in c15]
+
+        last = float(close_1[-1] or 0.0)
         if last <= 0:
             return "hold", 0.0, {"reason": "invalid_price"}
 
-        ema9 = self._ema(series, 9)
-        ema21 = self._ema(series, 21)
-        ema200 = self._ema(series, 200)
-        prev_ema9 = self._ema(series[:-1], 9)
-        prev_ema21 = self._ema(series[:-1], 21)
+        # Trend filter on 15m
+        ema200_15 = self._ema(close_15, 200)
+        trend_up = close_15[-1] > ema200_15
+        trend_down = close_15[-1] < ema200_15
 
-        rsi_now = self._rsi(series, 14)
-        rsi_prev = self._rsi(series[:-1], 14)
+        # Fast cross trigger on 5m
+        ema9_5 = self._ema(close_5, 9)
+        ema21_5 = self._ema(close_5, 21)
+        prev_ema9_5 = self._ema(close_5[:-1], 9)
+        prev_ema21_5 = self._ema(close_5[:-1], 21)
+        cross_up = prev_ema9_5 <= prev_ema21_5 and ema9_5 > ema21_5
+        cross_down = prev_ema9_5 >= prev_ema21_5 and ema9_5 < ema21_5
 
-        atr14 = self._atr(series, 14)
-        atr_ref = self._atr(series, 40)
-        atr_ok = atr14 > max(atr_ref, 1e-9)
+        # RSI14 confirmation on 1m bounce
+        rsi_now = self._rsi(close_1, 14)
+        rsi_prev = self._rsi(close_1[:-1], 14)
+        rsi_long_ok = rsi_prev <= 35.0 and rsi_now > 35.0
+        rsi_short_ok = rsi_prev >= 65.0 and rsi_now < 65.0
 
-        long_ok = (
-            last > ema200 and
-            prev_ema9 <= prev_ema21 and ema9 > ema21 and
-            rsi_prev <= 35.0 and rsi_now > 35.0 and
-            atr_ok
-        )
-        short_ok = (
-            last < ema200 and
-            prev_ema9 >= prev_ema21 and ema9 < ema21 and
-            rsi_prev >= 65.0 and rsi_now < 65.0 and
-            atr_ok
-        )
+        # ATR14 activity filter on 15m
+        atr14_15 = self._atr(close_15, 14)
+        atr_ref_15 = self._atr(close_15, 40)
+        atr_ok = atr14_15 > max(atr_ref_15, 1e-9)
+
+        long_ok = trend_up and cross_up and rsi_long_ok and atr_ok
+        short_ok = trend_down and cross_down and rsi_short_ok and atr_ok
 
         meta = {
-            "ema9": ema9, "ema21": ema21, "ema200": ema200,
-            "rsi14": rsi_now, "atr14": atr14, "atr_ref": atr_ref,
+            "ema9_5": ema9_5,
+            "ema21_5": ema21_5,
+            "ema200_15": ema200_15,
+            "rsi14_1": rsi_now,
+            "atr14_15": atr14_15,
+            "atr_ref_15": atr_ref_15,
         }
         if long_ok and not short_ok:
-            return "buy", 0.62, meta
+            return "buy", 0.64, meta
         if short_ok and not long_ok:
-            return "sell", 0.62, meta
+            return "sell", 0.64, meta
         return "hold", 0.0, meta
 
     def _sr_level_from_candles(self, candles: list[dict]) -> tuple[float, float]:
@@ -1226,9 +1242,11 @@ class TradingRunner:
         candles_m15 = self._build_candles_from_prices(series, chunk=15)
 
         atr_pct = 0.0
-        if len(series) >= 20 and series[-1] > 0:
-            atr_proxy = sum(abs(series[i] - series[i - 1]) for i in range(len(series) - 14, len(series))) / 14
-            atr_pct = atr_proxy / series[-1]
+        if len(series) >= 20:
+            last_px = float(series[-1] or 0.0)
+            if last_px > 0:
+                atr_proxy = sum(abs(series[i] - series[i - 1]) for i in range(len(series) - 14, len(series))) / 14
+                atr_pct = atr_proxy / last_px
 
         return {
             "symbol": symbol,
