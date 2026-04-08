@@ -1006,16 +1006,17 @@ class TradingRunner:
         # RSI14 confirmation on 1m bounce
         rsi_now = self._rsi(close_1, 14)
         rsi_prev = self._rsi(close_1[:-1], 14)
-        rsi_long_ok = rsi_prev <= 35.0 and rsi_now > 35.0
-        rsi_short_ok = rsi_prev >= 65.0 and rsi_now < 65.0
+        rsi_long_ok = rsi_prev <= 40.0 and rsi_now > 40.0
+        rsi_short_ok = rsi_prev >= 60.0 and rsi_now < 60.0
 
         # ATR14 activity filter on 15m
         atr14_15 = self._atr(close_15, 14)
         atr_ref_15 = self._atr(close_15, 40)
-        atr_ok = atr14_15 > max(atr_ref_15, 1e-9)
+        atr_ok = atr14_15 > max(atr_ref_15 * 0.85, 1e-9)
 
-        long_ok = trend_up and cross_up and rsi_long_ok and atr_ok
-        short_ok = trend_down and cross_down and rsi_short_ok and atr_ok
+        # Faster entry variant: allow EMA cross with trend+ATR even when RSI bounce is not perfect.
+        long_ok = trend_up and cross_up and atr_ok and (rsi_long_ok or rsi_now > 45.0)
+        short_ok = trend_down and cross_down and atr_ok and (rsi_short_ok or rsi_now < 55.0)
 
         meta = {
             "ema9_5": ema9_5,
