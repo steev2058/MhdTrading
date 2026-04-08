@@ -10,9 +10,10 @@ class TelegramController:
         self.app = Application.builder().token(token).build() if self.enabled else None
         self.keyboard = ReplyKeyboardMarkup(
             [
-                ["❗ الحالة"],
+                ["❗ الحالة", "⚙️ المخاطرة"],
                 ["▶️ تشغيل البوت", "⏹️ إيقاف البوت"],
                 ["0.01", "0.02", "0.03"],
+                ["ICT", "sup&res"],
                 ["🥇 XAUUSD", "💱 FOREX"],
                 ["🪙 CRYPTO", "🛢️ OIL"],
                 ["🧩 X X X X"],
@@ -141,6 +142,10 @@ class TelegramController:
             return await self.cmd_auto_off(update, context)
         if txt == '⚙️ المخاطرة':
             return await self.cmd_risk(update, context)
+        if txt == 'ICT':
+            return await update.message.reply_text(self.callbacks["ict_preset"]())
+        if txt == 'sup&res':
+            return await update.message.reply_text(self.callbacks["supres_preset"]())
         if txt == '🛡️ إعداد آمن (Safe Preset)':
             return await self.cmd_safe_preset(update, context)
         if txt == '🎚️ تعديل SL$':
