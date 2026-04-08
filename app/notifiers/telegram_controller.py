@@ -15,7 +15,7 @@ class TelegramController:
                 ["▶️ تشغيل البوت"],
                 ["⏹️ إيقاف البوت"],
                 ["0.01", "0.02", "0.03"],
-                ["⚡ Turbo $5/day", "🧠 Kahell Edge"],
+                ["⚡ Turbo $5/day", "🧠 Kahell Edge", "⚡ Hybrid Mode"],
                 ["🥇 XAUUSD", "💱 FOREX"],
                 ["🪙 CRYPTO", "🛢️ OIL"],
                 ["🧩 X X X X"],
@@ -162,6 +162,8 @@ class TelegramController:
             return await update.message.reply_text(self.callbacks["turbo_preset"]())
         if txt == '🧠 Kahell Edge':
             return await update.message.reply_text(self.callbacks["kahell_preset"]())
+        if txt == '⚡ Hybrid Mode':
+            return await update.message.reply_text(self.callbacks["hybrid_preset"]())
         if txt == '🥇 Gold Focus':
             return await self.cmd_gold_preset(update, context)
         if txt == '🎯 الوضع المتوازن':

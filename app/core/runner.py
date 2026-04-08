@@ -51,6 +51,7 @@ class TradingRunner:
         self.scalping_mode_enabled = False
         self.ict_mode = "off"  # off|classic|pro
         self.kahell_mode_enabled = False
+        self.hybrid_mode_enabled = False
         self.scalping_block_until_ts = 0.0
         self.news_block_until_ts = 0.0
         self.scalp_symbol_block_until_ts = {}
@@ -112,6 +113,7 @@ class TradingRunner:
                 "gold_preset": self._gold_preset,
                 "turbo_preset": self._turbo_preset,
                 "kahell_preset": self._kahell_preset,
+                "hybrid_preset": self._hybrid_preset,
             },
         )
         self.risk = RiskEngine(
@@ -251,6 +253,7 @@ class TradingRunner:
     def _auto_on(self) -> str:
         self.auto_enabled = True
         self.kahell_mode_enabled = False
+        self.hybrid_mode_enabled = False
         self.audit.log("auto_on", {"strategy": "ema_rsi_atr_only", "lot_min": self.risk.min_lot, "lot_max": self.risk.max_lot})
         return f"✅ تشغيل البوت | strategy=ema_rsi_atr_only | lot={self.risk.min_lot:.2f}"
 
@@ -280,6 +283,7 @@ class TradingRunner:
         self.auto_enabled = False
         self.scalping_mode_enabled = False
         self.kahell_mode_enabled = False
+        self.hybrid_mode_enabled = False
         self.ict_mode = "off"
         self.audit.log("auto_off", {"all_stopped": True})
         return "🛑 تم إيقاف التشغيل التلقائي لكل الاستراتيجيات"
@@ -698,6 +702,7 @@ class TradingRunner:
     def _kahell_preset(self) -> str:
         # Inspired by trend-following + breakout discipline (Seykota/Turtle style) for small account safety.
         self.kahell_mode_enabled = True
+        self.hybrid_mode_enabled = False
         self.auto_enabled = True
         self.scalping_mode_enabled = False
         self.watch_symbols = ["XAUUSD.m", "EURUSD.m", "BTCUSD.m"]
@@ -715,6 +720,23 @@ class TradingRunner:
             "rr": self.risk.rr_ratio,
         })
         return "🧠 Kahell Edge ON | trend+breakout style | symbols=XAUUSD,EURUSD,BTCUSD | lot=0.01 | RR 1:3"
+
+    def _hybrid_preset(self) -> str:
+        # Blend fast EMA/RSI/ATR and Kahell breakout conditions.
+        self.hybrid_mode_enabled = True
+        self.kahell_mode_enabled = False
+        self.auto_enabled = True
+        self.scalping_mode_enabled = False
+        self.watch_symbols = ["XAUUSD.m", "EURUSD.m", "BTCUSD.m"]
+        self.risk_mode = "balanced"
+        self.strict_point_value_validation = False
+        self.require_protected_execution = True
+        self.risk.min_lot = 0.01
+        self.risk.max_lot = 0.01
+        self.risk.usd_stop_per_0_01_lot = 5.0
+        self.risk.rr_ratio = 3.0
+        self.audit.log("hybrid_preset", {"watch_symbols": self.watch_symbols, "lot": self.risk.min_lot})
+        return "⚡ Hybrid Mode ON | blend fast+breakout | XAUUSD,EURUSD,BTCUSD | lot=0.01"
 
     def _pause(self):
         self.paused = True
@@ -1062,15 +1084,23 @@ class TradingRunner:
         atr_ok = atr14_15 > max(atr_ref_15 * 0.85, 1e-9)
 
         # Faster entry variant: allow EMA cross with trend+ATR even when RSI bounce is not perfect.
-        long_ok = trend_up and cross_up and atr_ok and (rsi_long_ok or rsi_now > 45.0)
-        short_ok = trend_down and cross_down and atr_ok and (rsi_short_ok or rsi_now < 55.0)
+        fast_long_ok = trend_up and cross_up and atr_ok and (rsi_long_ok or rsi_now > 45.0)
+        fast_short_ok = trend_down and cross_down and atr_ok and (rsi_short_ok or rsi_now < 55.0)
 
-        if self.kahell_mode_enabled:
-            hh20 = max(close_5[-20:])
-            ll20 = min(close_5[-20:])
-            # Faster Kahell mode: slight pre-breakout allowance.
-            long_ok = trend_up and atr_ok and close_5[-1] >= (hh20 * 0.999) and rsi_now > 47.0
-            short_ok = trend_down and atr_ok and close_5[-1] <= (ll20 * 1.001) and rsi_now < 53.0
+        hh20 = max(close_5[-20:])
+        ll20 = min(close_5[-20:])
+        kahell_long_ok = trend_up and atr_ok and close_5[-1] >= (hh20 * 0.999) and rsi_now > 47.0
+        kahell_short_ok = trend_down and atr_ok and close_5[-1] <= (ll20 * 1.001) and rsi_now < 53.0
+
+        if self.hybrid_mode_enabled:
+            long_ok = fast_long_ok or kahell_long_ok
+            short_ok = fast_short_ok or kahell_short_ok
+        elif self.kahell_mode_enabled:
+            long_ok = kahell_long_ok
+            short_ok = kahell_short_ok
+        else:
+            long_ok = fast_long_ok
+            short_ok = fast_short_ok
 
         meta = {
             "ema9_5": ema9_5,
@@ -1080,6 +1110,7 @@ class TradingRunner:
             "atr14_15": atr14_15,
             "atr_ref_15": atr_ref_15,
             "kahell_mode": self.kahell_mode_enabled,
+            "hybrid_mode": self.hybrid_mode_enabled,
         }
         if long_ok and not short_ok:
             return "buy", 0.64, meta
