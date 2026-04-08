@@ -109,6 +109,7 @@ class TradingRunner:
                 "attack_preset": self._attack_preset,
                 "preset_003": self._preset_003,
                 "gold_preset": self._gold_preset,
+                "turbo_preset": self._turbo_preset,
             },
         )
         self.risk = RiskEngine(
@@ -668,6 +669,27 @@ class TradingRunner:
             "strategy_enabled": self.strategy_enabled,
         })
         return "🥇 Gold preset applied: XAUUSD.m | conservative | SL$2 | RR 1:3 | strict ON | scalper ON"
+
+    def _turbo_preset(self) -> str:
+        # Experimental faster profile for small account throughput.
+        self.watch_symbols = ["XAUUSD.m", "BTCUSD.m"]
+        self.auto_enabled = True
+        self.scalping_mode_enabled = True
+        self.risk_mode = "balanced"
+        self.strict_point_value_validation = False
+        self.require_protected_execution = True
+        self.risk.min_lot = 0.01
+        self.risk.max_lot = 0.01
+        self.risk.usd_stop_per_0_01_lot = 5.0
+        self.risk.rr_ratio = 3.0
+        self.audit.log("turbo_preset", {
+            "watch_symbols": self.watch_symbols,
+            "auto_enabled": self.auto_enabled,
+            "scalping_mode_enabled": self.scalping_mode_enabled,
+            "risk_mode": self.risk_mode,
+            "lot": self.risk.min_lot,
+        })
+        return "⚡ Turbo $5/day ON (تجريبي) | XAUUSD.m,BTCUSD.m | auto+scalp ON | lot=0.01"
 
     def _pause(self):
         self.paused = True
