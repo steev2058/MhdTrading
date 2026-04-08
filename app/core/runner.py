@@ -54,6 +54,7 @@ class TradingRunner:
         self.hybrid_mode_enabled = False
         self.hart_hot_mode_enabled = False
         self.smc_mode_enabled = False
+        self.ict_only_mode_enabled = True
         self.scalping_block_until_ts = 0.0
         self.news_block_until_ts = 0.0
         self.scalp_symbol_block_until_ts = {}
@@ -269,12 +270,14 @@ class TradingRunner:
 
     def _auto_on(self) -> str:
         self.auto_enabled = True
+        self.ict_only_mode_enabled = True
         self.smc_mode_enabled = False
         self.kahell_mode_enabled = False
         self.hybrid_mode_enabled = False
         self.hart_hot_mode_enabled = False
-        self.audit.log("auto_on", {"strategy": "ema_rsi_atr_only", "lot_min": self.risk.min_lot, "lot_max": self.risk.max_lot})
-        return f"✅ تشغيل البوت | strategy=ema_rsi_atr_only | lot={self.risk.min_lot:.2f}"
+        self.ict_mode = "off"
+        self.audit.log("auto_on", {"strategy": "ict_only", "lot_min": self.risk.min_lot, "lot_max": self.risk.max_lot})
+        return f"✅ تشغيل البوت | strategy=ICT فقط | lot={self.risk.min_lot:.2f}"
 
     def _ict_on(self) -> str:
         self.auto_enabled = True
@@ -301,6 +304,7 @@ class TradingRunner:
     def _auto_off(self) -> str:
         self.auto_enabled = False
         self.scalping_mode_enabled = False
+        self.ict_only_mode_enabled = False
         self.smc_mode_enabled = False
         self.kahell_mode_enabled = False
         self.hybrid_mode_enabled = False
@@ -1451,6 +1455,8 @@ class TradingRunner:
             return f"فترة التهدئة فعّالة (متبقي {left} ثانية)"
         if market.get('session') == 'off_hours':
             return "خارج جلسة التداول المحددة"
+        if self.auto_enabled and self.ict_only_mode_enabled:
+            return "إشارة ICT غير مكتملة حالياً"
         if self.auto_enabled and (not self.scalping_mode_enabled):
             return "إشارة EMA/RSI/ATR غير مكتملة حالياً"
         return "لا توجد إشارة مكتملة حالياً"
@@ -1671,7 +1677,9 @@ class TradingRunner:
                                     chosen_market = self._build_market_context(sym)
 
                                     # Primary strategy selection.
-                                    if self.smc_mode_enabled:
+                                    if self.auto_enabled and self.ict_only_mode_enabled:
+                                        sig_side, sig_conf, sig_meta = self._ict_concepts_signal(sym)
+                                    elif self.smc_mode_enabled:
                                         sig_side, sig_conf, sig_meta = self._smc_signal(sym)
                                     elif self.hart_hot_mode_enabled:
                                         sig_side, sig_conf, sig_meta = self._hart_hot_signal(sym)
@@ -1716,7 +1724,8 @@ class TradingRunner:
                                                         "last_profit": 0.0,
                                                         "is_scalp": False,
                                                     }
-                                                await self.notifier.send(f"✅ EXECUTED {sym} {intent.action} | EMA/RSI/ATR | lot={intent.lot_size} | SL=${intent.stop_loss_usd:.2f} | TP=${intent.take_profit_usd:.2f} | ticket={res.get('ticket_id')}")
+                                                strategy_tag = "ICT" if (self.auto_enabled and self.ict_only_mode_enabled) else ("SMC" if self.smc_mode_enabled else ("HART_HOT" if self.hart_hot_mode_enabled else "EMA/RSI/ATR"))
+                                                await self.notifier.send(f"✅ EXECUTED {sym} {intent.action} | {strategy_tag} | lot={intent.lot_size} | SL=${intent.stop_loss_usd:.2f} | TP=${intent.take_profit_usd:.2f} | ticket={res.get('ticket_id')}")
                                                 break
 
                                     # Per-symbol high-impact news alerts (ForexFactory feed)
