@@ -1068,9 +1068,9 @@ class TradingRunner:
         if self.kahell_mode_enabled:
             hh20 = max(close_5[-20:])
             ll20 = min(close_5[-20:])
-            # trend-follow breakout confirmation (safer, fewer but cleaner entries)
-            long_ok = trend_up and atr_ok and close_5[-1] >= hh20 and rsi_now > 50.0
-            short_ok = trend_down and atr_ok and close_5[-1] <= ll20 and rsi_now < 50.0
+            # Faster Kahell mode: slight pre-breakout allowance.
+            long_ok = trend_up and atr_ok and close_5[-1] >= (hh20 * 0.999) and rsi_now > 47.0
+            short_ok = trend_down and atr_ok and close_5[-1] <= (ll20 * 1.001) and rsi_now < 53.0
 
         meta = {
             "ema9_5": ema9_5,
