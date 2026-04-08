@@ -52,6 +52,7 @@ class TradingRunner:
         self.ict_mode = "off"  # off|classic|pro
         self.kahell_mode_enabled = False
         self.hybrid_mode_enabled = False
+        self.hart_hot_mode_enabled = False
         self.scalping_block_until_ts = 0.0
         self.news_block_until_ts = 0.0
         self.scalp_symbol_block_until_ts = {}
@@ -114,6 +115,7 @@ class TradingRunner:
                 "turbo_preset": self._turbo_preset,
                 "kahell_preset": self._kahell_preset,
                 "hybrid_preset": self._hybrid_preset,
+                "hart_hot_preset": self._hart_hot_preset,
             },
         )
         self.risk = RiskEngine(
@@ -254,6 +256,7 @@ class TradingRunner:
         self.auto_enabled = True
         self.kahell_mode_enabled = False
         self.hybrid_mode_enabled = False
+        self.hart_hot_mode_enabled = False
         self.audit.log("auto_on", {"strategy": "ema_rsi_atr_only", "lot_min": self.risk.min_lot, "lot_max": self.risk.max_lot})
         return f"✅ تشغيل البوت | strategy=ema_rsi_atr_only | lot={self.risk.min_lot:.2f}"
 
@@ -284,6 +287,7 @@ class TradingRunner:
         self.scalping_mode_enabled = False
         self.kahell_mode_enabled = False
         self.hybrid_mode_enabled = False
+        self.hart_hot_mode_enabled = False
         self.ict_mode = "off"
         self.audit.log("auto_off", {"all_stopped": True})
         return "🛑 تم إيقاف التشغيل التلقائي لكل الاستراتيجيات"
@@ -725,6 +729,7 @@ class TradingRunner:
         # Blend fast EMA/RSI/ATR and Kahell breakout conditions.
         self.hybrid_mode_enabled = True
         self.kahell_mode_enabled = False
+        self.hart_hot_mode_enabled = False
         self.auto_enabled = True
         self.scalping_mode_enabled = False
         self.watch_symbols = ["XAUUSD.m", "EURUSD.m", "BTCUSD.m"]
@@ -737,6 +742,19 @@ class TradingRunner:
         self.risk.rr_ratio = 3.0
         self.audit.log("hybrid_preset", {"watch_symbols": self.watch_symbols, "lot": self.risk.min_lot})
         return "⚡ Hybrid Mode ON | blend fast+breakout | XAUUSD,EURUSD,BTCUSD | lot=0.01"
+
+    def _hart_hot_preset(self) -> str:
+        # EMA200 + Fibonacci pullback (0.5/0.618/0.705) with reversal confirmation.
+        self.hart_hot_mode_enabled = True
+        self.kahell_mode_enabled = False
+        self.hybrid_mode_enabled = False
+        self.auto_enabled = True
+        self.scalping_mode_enabled = False
+        self.strict_point_value_validation = False
+        self.require_protected_execution = True
+        self.risk.rr_ratio = 3.0  # keep 1:3
+        self.audit.log("hart_hot_preset", {"watch_symbols": self.watch_symbols, "lot_min": self.risk.min_lot, "lot_max": self.risk.max_lot})
+        return f"🔥 hart hot ON | EMA200+Fibo pullback | RR 1:3 | using lot={self.risk.min_lot:.2f}"
 
     def _pause(self):
         self.paused = True
@@ -1125,6 +1143,57 @@ class TradingRunner:
 
         return "hold", 0.0, meta
 
+    def _hart_hot_signal(self, symbol: str) -> tuple[str, float, dict]:
+        series = list(self.price_history.get(symbol, []))
+        if len(series) < 260:
+            return "hold", 0.0, {"reason": "insufficient_data"}
+
+        c15 = self._build_candles_from_prices(series, chunk=15)
+        c60 = self._build_candles_from_prices(series, chunk=60)
+        if len(c15) < 30 or len(c60) < 220:
+            return "hold", 0.0, {"reason": "insufficient_tf_data"}
+
+        close15 = [float(c["close"]) for c in c15]
+        close60 = [float(c["close"]) for c in c60]
+        last = float(close15[-1] or 0.0)
+        if last <= 0:
+            return "hold", 0.0, {"reason": "invalid_price"}
+
+        ema200_1h = self._ema(close60, 200)
+        up_trend = close60[-1] > ema200_1h
+        down_trend = close60[-1] < ema200_1h
+
+        window = c15[-20:]
+        swing_high = max(x["high"] for x in window)
+        swing_low = min(x["low"] for x in window)
+        rng = max(swing_high - swing_low, 1e-9)
+
+        # Fibonacci pullback zone: 0.5 / 0.618 / 0.705
+        z50 = swing_high - (rng * 0.50)
+        z618 = swing_high - (rng * 0.618)
+        z705 = swing_high - (rng * 0.705)
+
+        long_zone_lo = min(z705, z618, z50)
+        long_zone_hi = max(z705, z618, z50)
+        short_zone_lo = swing_low + (rng * 0.50)
+        short_zone_mid = swing_low + (rng * 0.618)
+        short_zone_hi = swing_low + (rng * 0.705)
+
+        in_long_zone = long_zone_lo <= last <= long_zone_hi
+        in_short_zone = min(short_zone_lo, short_zone_mid, short_zone_hi) <= last <= max(short_zone_lo, short_zone_mid, short_zone_hi)
+
+        # Reversal confirmation (simple engulf/pin proxy) on 15m
+        prev = c15[-2]
+        cur = c15[-1]
+        bull_rev = (cur["close"] > cur["open"] and cur["close"] >= prev["high"]) or ((cur["high"] - cur["close"]) <= (cur["close"] - cur["open"]))
+        bear_rev = (cur["close"] < cur["open"] and cur["close"] <= prev["low"]) or ((cur["close"] - cur["low"]) <= (cur["open"] - cur["close"]))
+
+        if up_trend and in_long_zone and bull_rev:
+            return "buy", 0.66, {"ema200_1h": ema200_1h, "fib_zone": [long_zone_lo, long_zone_hi]}
+        if down_trend and in_short_zone and bear_rev:
+            return "sell", 0.66, {"ema200_1h": ema200_1h, "fib_zone": [short_zone_lo, short_zone_hi]}
+        return "hold", 0.0, {"ema200_1h": ema200_1h}
+
     def _sr_level_from_candles(self, candles: list[dict]) -> tuple[float, float]:
         if not candles:
             return 0.0, 0.0
@@ -1512,8 +1581,11 @@ class TradingRunner:
                                 for sym in watch_symbols:
                                     chosen_market = self._build_market_context(sym)
 
-                                    # Primary strategy (user request): EMA9/EMA21 + RSI14 + ATR14 + EMA200 only.
-                                    sig_side, sig_conf, sig_meta = self._ema_rsi_atr_signal(sym)
+                                    # Primary strategy selection.
+                                    if self.hart_hot_mode_enabled:
+                                        sig_side, sig_conf, sig_meta = self._hart_hot_signal(sym)
+                                    else:
+                                        sig_side, sig_conf, sig_meta = self._ema_rsi_atr_signal(sym)
                                     if sig_side in {"buy", "sell"} and not has_normal_open:
                                         decision = type("D", (), {"final_action": sig_side.upper(), "symbol": sym})()
                                         risk_result = self.risk.build_execution_intent(
@@ -1886,7 +1958,7 @@ class TradingRunner:
                                     else:
                                         await self.notifier.send(f"🚫 trade rejected by execution/risk path | reason={res.get('reason')} | mode={self.mode}")
 
-                            if (not traded) and (now - self.last_no_trade_notify_ts) >= max(settings.auto_cooldown_seconds, 60):
+                            if (not traded) and (now - self.last_no_trade_notify_ts) >= max(settings.auto_cooldown_seconds, 300):
                                 self.last_no_trade_notify_ts = now
                                 if self.scalping_mode_enabled and not self.auto_enabled:
                                     msg = f"🔎 السكالب يبحث الآن على كل الرموز المحددة ولم يجد فرصة مناسبة حالياً.\nالرموز: {', '.join(watch_symbols)}"
@@ -1895,7 +1967,7 @@ class TradingRunner:
                                 else:
                                     why = self._build_no_trade_reason(chosen_market, len(positions), now)
                                     self.audit.log("auto_skip", {"reason": why})
-                                    await self.notifier.send(f"⏸ تخطي دخول تلقائي: {why}")
+                                    # quiet mode: no repetitive no-signal push notifications
                 if settings.heartbeat_seconds > 0 and (now - last_hb) >= settings.heartbeat_seconds:
                     last_hb = now
                     self.audit.log("heartbeat", {"mode": self.mode})
