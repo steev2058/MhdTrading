@@ -15,7 +15,7 @@ class TelegramController:
                 ["▶️ تشغيل البوت"],
                 ["⏹️ إيقاف البوت"],
                 ["0.01", "0.02", "0.03"],
-                ["⚡ Turbo $5/day"],
+                ["⚡ Turbo $5/day", "🧠 Kahell Edge"],
                 ["🥇 XAUUSD", "💱 FOREX"],
                 ["🪙 CRYPTO", "🛢️ OIL"],
                 ["🧩 X X X X"],
@@ -160,6 +160,8 @@ class TelegramController:
             return await update.message.reply_text(self.callbacks["preset_003"]())
         if txt == '⚡ Turbo $5/day':
             return await update.message.reply_text(self.callbacks["turbo_preset"]())
+        if txt == '🧠 Kahell Edge':
+            return await update.message.reply_text(self.callbacks["kahell_preset"]())
         if txt == '🥇 Gold Focus':
             return await self.cmd_gold_preset(update, context)
         if txt == '🎯 الوضع المتوازن':

@@ -50,6 +50,7 @@ class TradingRunner:
         self.loss_cooldown_until_ts = 0.0
         self.scalping_mode_enabled = False
         self.ict_mode = "off"  # off|classic|pro
+        self.kahell_mode_enabled = False
         self.scalping_block_until_ts = 0.0
         self.news_block_until_ts = 0.0
         self.scalp_symbol_block_until_ts = {}
@@ -110,6 +111,7 @@ class TradingRunner:
                 "preset_003": self._preset_003,
                 "gold_preset": self._gold_preset,
                 "turbo_preset": self._turbo_preset,
+                "kahell_preset": self._kahell_preset,
             },
         )
         self.risk = RiskEngine(
@@ -248,6 +250,7 @@ class TradingRunner:
 
     def _auto_on(self) -> str:
         self.auto_enabled = True
+        self.kahell_mode_enabled = False
         self.audit.log("auto_on", {"strategy": "ema_rsi_atr_only", "lot_min": self.risk.min_lot, "lot_max": self.risk.max_lot})
         return f"✅ تشغيل البوت | strategy=ema_rsi_atr_only | lot={self.risk.min_lot:.2f}"
 
@@ -276,6 +279,7 @@ class TradingRunner:
     def _auto_off(self) -> str:
         self.auto_enabled = False
         self.scalping_mode_enabled = False
+        self.kahell_mode_enabled = False
         self.ict_mode = "off"
         self.audit.log("auto_off", {"all_stopped": True})
         return "🛑 تم إيقاف التشغيل التلقائي لكل الاستراتيجيات"
@@ -691,6 +695,27 @@ class TradingRunner:
         })
         return "⚡ Turbo $5/day ON (تجريبي) | XAUUSD.m,BTCUSD.m | auto+scalp ON | lot=0.01"
 
+    def _kahell_preset(self) -> str:
+        # Inspired by trend-following + breakout discipline (Seykota/Turtle style) for small account safety.
+        self.kahell_mode_enabled = True
+        self.auto_enabled = True
+        self.scalping_mode_enabled = False
+        self.watch_symbols = ["XAUUSD.m", "EURUSD.m", "BTCUSD.m"]
+        self.risk_mode = "balanced"
+        self.strict_point_value_validation = False
+        self.require_protected_execution = True
+        self.risk.min_lot = 0.01
+        self.risk.max_lot = 0.01
+        self.risk.usd_stop_per_0_01_lot = 5.0
+        self.risk.rr_ratio = 3.0
+        self.audit.log("kahell_preset", {
+            "watch_symbols": self.watch_symbols,
+            "auto_enabled": self.auto_enabled,
+            "lot": self.risk.min_lot,
+            "rr": self.risk.rr_ratio,
+        })
+        return "🧠 Kahell Edge ON | trend+breakout style | symbols=XAUUSD,EURUSD,BTCUSD | lot=0.01 | RR 1:3"
+
     def _pause(self):
         self.paused = True
         self.audit.log("control_pause", {})
@@ -1040,6 +1065,13 @@ class TradingRunner:
         long_ok = trend_up and cross_up and atr_ok and (rsi_long_ok or rsi_now > 45.0)
         short_ok = trend_down and cross_down and atr_ok and (rsi_short_ok or rsi_now < 55.0)
 
+        if self.kahell_mode_enabled:
+            hh20 = max(close_5[-20:])
+            ll20 = min(close_5[-20:])
+            # trend-follow breakout confirmation (safer, fewer but cleaner entries)
+            long_ok = trend_up and atr_ok and close_5[-1] >= hh20 and rsi_now > 50.0
+            short_ok = trend_down and atr_ok and close_5[-1] <= ll20 and rsi_now < 50.0
+
         meta = {
             "ema9_5": ema9_5,
             "ema21_5": ema21_5,
@@ -1047,6 +1079,7 @@ class TradingRunner:
             "rsi14_1": rsi_now,
             "atr14_15": atr14_15,
             "atr_ref_15": atr_ref_15,
+            "kahell_mode": self.kahell_mode_enabled,
         }
         if long_ok and not short_ok:
             return "buy", 0.64, meta
