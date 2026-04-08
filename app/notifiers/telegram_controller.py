@@ -15,7 +15,6 @@ class TelegramController:
                 ["▶️ تشغيل البوت"],
                 ["⏹️ إيقاف البوت"],
                 ["0.01", "0.02", "0.03"],
-                ["⚡ Turbo $5/day", "🧠 Kahell Edge", "⚡ Hybrid Mode"],
                 ["🥇 XAUUSD", "💱 FOREX"],
                 ["🪙 CRYPTO", "🛢️ OIL"],
                 ["🧩 X X X X"],
