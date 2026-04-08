@@ -246,8 +246,9 @@ class TradingRunner:
         return f"sl_tp result: {res}"
 
     def _auto_on(self) -> str:
-        # backward-compatible alias to ICT classic
-        return self._ict_on()
+        self.auto_enabled = True
+        self.audit.log("auto_on", {"strategy": "ema_rsi_atr_only", "lot_min": self.risk.min_lot, "lot_max": self.risk.max_lot})
+        return f"✅ تشغيل البوت | strategy=ema_rsi_atr_only | lot={self.risk.min_lot:.2f}"
 
     def _ict_on(self) -> str:
         self.auto_enabled = True
