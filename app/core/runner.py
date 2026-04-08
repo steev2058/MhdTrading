@@ -1081,11 +1081,11 @@ class TradingRunner:
         # ATR14 activity filter on 15m
         atr14_15 = self._atr(close_15, 14)
         atr_ref_15 = self._atr(close_15, 40)
-        atr_ok = atr14_15 > max(atr_ref_15 * 0.55, 1e-9)
+        atr_ok = atr14_15 > 0
 
         # Faster entry variant: allow EMA cross with trend+ATR even when RSI bounce is not perfect.
-        fast_long_ok = trend_up and atr_ok and ((cross_up and (rsi_long_ok or rsi_now > 40.0)) or rsi_now > 48.0)
-        fast_short_ok = trend_down and atr_ok and ((cross_down and (rsi_short_ok or rsi_now < 60.0)) or rsi_now < 52.0)
+        fast_long_ok = trend_up and atr_ok and (cross_up or rsi_now > 48.0)
+        fast_short_ok = trend_down and atr_ok and (cross_down or rsi_now < 52.0)
 
         hh20 = max(close_5[-20:])
         ll20 = min(close_5[-20:])
