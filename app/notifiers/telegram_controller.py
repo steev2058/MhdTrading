@@ -15,7 +15,7 @@ class TelegramController:
                 ["▶️ تشغيل البوت"],
                 ["⏹️ إيقاف البوت"],
                 ["0.01", "0.02", "0.03"],
-                ["🔥 hart hot"],
+                ["🔥 hart hot", "🧠 SMC"],
                 ["🥇 XAUUSD", "💱 FOREX"],
                 ["🪙 CRYPTO", "🛢️ OIL"],
                 ["🧩 X X X X"],
@@ -160,6 +160,8 @@ class TelegramController:
             return await update.message.reply_text(self.callbacks["preset_003"]())
         if txt == '🔥 hart hot':
             return await update.message.reply_text(self.callbacks["hart_hot_preset"]())
+        if txt == '🧠 SMC':
+            return await update.message.reply_text(self.callbacks["smc_preset"]())
         if txt == '🥇 Gold Focus':
             return await self.cmd_gold_preset(update, context)
         if txt == '🎯 الوضع المتوازن':

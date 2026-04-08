@@ -53,6 +53,7 @@ class TradingRunner:
         self.kahell_mode_enabled = False
         self.hybrid_mode_enabled = False
         self.hart_hot_mode_enabled = False
+        self.smc_mode_enabled = False
         self.scalping_block_until_ts = 0.0
         self.news_block_until_ts = 0.0
         self.scalp_symbol_block_until_ts = {}
@@ -116,6 +117,7 @@ class TradingRunner:
                 "kahell_preset": self._kahell_preset,
                 "hybrid_preset": self._hybrid_preset,
                 "hart_hot_preset": self._hart_hot_preset,
+                "smc_preset": self._smc_preset,
             },
         )
         self.risk = RiskEngine(
@@ -254,6 +256,7 @@ class TradingRunner:
 
     def _auto_on(self) -> str:
         self.auto_enabled = True
+        self.smc_mode_enabled = False
         self.kahell_mode_enabled = False
         self.hybrid_mode_enabled = False
         self.hart_hot_mode_enabled = False
@@ -285,6 +288,7 @@ class TradingRunner:
     def _auto_off(self) -> str:
         self.auto_enabled = False
         self.scalping_mode_enabled = False
+        self.smc_mode_enabled = False
         self.kahell_mode_enabled = False
         self.hybrid_mode_enabled = False
         self.hart_hot_mode_enabled = False
@@ -746,6 +750,7 @@ class TradingRunner:
     def _hart_hot_preset(self) -> str:
         # EMA200 + Fibonacci pullback (0.5/0.618/0.705) with reversal confirmation.
         self.hart_hot_mode_enabled = True
+        self.smc_mode_enabled = False
         self.kahell_mode_enabled = False
         self.hybrid_mode_enabled = False
         self.auto_enabled = True
@@ -755,6 +760,20 @@ class TradingRunner:
         self.risk.rr_ratio = 3.0  # keep 1:3
         self.audit.log("hart_hot_preset", {"watch_symbols": self.watch_symbols, "lot_min": self.risk.min_lot, "lot_max": self.risk.max_lot})
         return f"🔥 hart hot ON | EMA200+Fibo pullback | RR 1:3 | using lot={self.risk.min_lot:.2f}"
+
+    def _smc_preset(self) -> str:
+        # SMC medium-scalp mode
+        self.smc_mode_enabled = True
+        self.hart_hot_mode_enabled = False
+        self.kahell_mode_enabled = False
+        self.hybrid_mode_enabled = False
+        self.auto_enabled = True
+        self.scalping_mode_enabled = False
+        self.strict_point_value_validation = False
+        self.require_protected_execution = True
+        self.risk.rr_ratio = 3.0
+        self.audit.log("smc_preset", {"watch_symbols": self.watch_symbols, "lot_min": self.risk.min_lot, "lot_max": self.risk.max_lot})
+        return f"🧠 SMC ON | medium-scalp style | RR 1:3 | using lot={self.risk.min_lot:.2f}"
 
     def _pause(self):
         self.paused = True
@@ -1198,6 +1217,49 @@ class TradingRunner:
             return "sell", 0.63, {"ema200_15": ema200_15, "fib_zone": [short_zone_lo, short_zone_hi], "fast": True}
         return "hold", 0.0, {"ema200_15": ema200_15, "fast": True}
 
+    def _smc_signal(self, symbol: str) -> tuple[str, float, dict]:
+        # Medium scalping SMC-style: structure break + liquidity sweep + FVG/OB proxy on 1m/5m/15m
+        series = list(self.price_history.get(symbol, []))
+        if len(series) < 140:
+            return "hold", 0.0, {"reason": "insufficient_data"}
+
+        c1 = self._build_candles_from_prices(series, chunk=1)
+        c5 = self._build_candles_from_prices(series, chunk=5)
+        c15 = self._build_candles_from_prices(series, chunk=15)
+        if len(c1) < 20 or len(c5) < 20 or len(c15) < 14:
+            return "hold", 0.0, {"reason": "insufficient_tf_data"}
+
+        close1 = [float(c["close"]) for c in c1]
+        close5 = [float(c["close"]) for c in c5]
+
+        # Structure break on 5m
+        bos_up = close5[-1] > max(close5[-6:-1])
+        bos_dn = close5[-1] < min(close5[-6:-1])
+
+        # Liquidity sweep on 1m (take last equal highs/lows approximation)
+        h1 = max(c["high"] for c in c1[-12:-1])
+        l1 = min(c["low"] for c in c1[-12:-1])
+        liq_buy = c1[-1]["low"] <= l1 and close1[-1] > l1
+        liq_sell = c1[-1]["high"] >= h1 and close1[-1] < h1
+
+        # FVG proxy on 1m/5m
+        fvg_up = (c1[-3]["high"] < c1[-1]["low"]) or (c5[-3]["high"] < c5[-1]["low"])
+        fvg_dn = (c1[-3]["low"] > c1[-1]["high"]) or (c5[-3]["low"] > c5[-1]["high"])
+
+        # OB proxy on 15m (last opposite candle zone)
+        tail15 = c15[-8:]
+        bull_ob_ok = any(x["close"] < x["open"] for x in tail15)
+        bear_ob_ok = any(x["close"] > x["open"] for x in tail15)
+
+        buy_score = int(bos_up) + int(liq_buy) + int(fvg_up) + int(bull_ob_ok)
+        sell_score = int(bos_dn) + int(liq_sell) + int(fvg_dn) + int(bear_ob_ok)
+
+        if buy_score >= 2 and buy_score > sell_score:
+            return "buy", 0.62 + (buy_score - 2) * 0.05, {"buy_score": buy_score, "sell_score": sell_score}
+        if sell_score >= 2 and sell_score > buy_score:
+            return "sell", 0.62 + (sell_score - 2) * 0.05, {"buy_score": buy_score, "sell_score": sell_score}
+        return "hold", 0.0, {"buy_score": buy_score, "sell_score": sell_score}
+
     def _sr_level_from_candles(self, candles: list[dict]) -> tuple[float, float]:
         if not candles:
             return 0.0, 0.0
@@ -1586,7 +1648,9 @@ class TradingRunner:
                                     chosen_market = self._build_market_context(sym)
 
                                     # Primary strategy selection.
-                                    if self.hart_hot_mode_enabled:
+                                    if self.smc_mode_enabled:
+                                        sig_side, sig_conf, sig_meta = self._smc_signal(sym)
+                                    elif self.hart_hot_mode_enabled:
                                         sig_side, sig_conf, sig_meta = self._hart_hot_signal(sym)
                                     else:
                                         sig_side, sig_conf, sig_meta = self._ema_rsi_atr_signal(sym)
