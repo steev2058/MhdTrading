@@ -1144,31 +1144,35 @@ class TradingRunner:
         return "hold", 0.0, meta
 
     def _hart_hot_signal(self, symbol: str) -> tuple[str, float, dict]:
+        # Fast version (near scalping): trend on 15m, trigger on 5m, confirmation on 1m.
         series = list(self.price_history.get(symbol, []))
-        if len(series) < 260:
+        if len(series) < 120:
             return "hold", 0.0, {"reason": "insufficient_data"}
 
+        c1 = self._build_candles_from_prices(series, chunk=1)
+        c5 = self._build_candles_from_prices(series, chunk=5)
         c15 = self._build_candles_from_prices(series, chunk=15)
-        c60 = self._build_candles_from_prices(series, chunk=60)
-        if len(c15) < 30 or len(c60) < 220:
+        if len(c1) < 20 or len(c5) < 25 or len(c15) < 20:
             return "hold", 0.0, {"reason": "insufficient_tf_data"}
 
+        close1 = [float(c["close"]) for c in c1]
+        close5 = [float(c["close"]) for c in c5]
         close15 = [float(c["close"]) for c in c15]
-        close60 = [float(c["close"]) for c in c60]
-        last = float(close15[-1] or 0.0)
+        last = float(close1[-1] or 0.0)
         if last <= 0:
             return "hold", 0.0, {"reason": "invalid_price"}
 
-        ema200_1h = self._ema(close60, 200)
-        up_trend = close60[-1] > ema200_1h
-        down_trend = close60[-1] < ema200_1h
+        # Trend filter only on 15m (faster than 1H filter)
+        ema200_15 = self._ema(close15, 200)
+        up_trend = close15[-1] > ema200_15
+        down_trend = close15[-1] < ema200_15
 
-        window = c15[-20:]
+        # Fibonacci zone from recent 5m swing (faster reaction)
+        window = c5[-18:]
         swing_high = max(x["high"] for x in window)
         swing_low = min(x["low"] for x in window)
         rng = max(swing_high - swing_low, 1e-9)
 
-        # Fibonacci pullback zone: 0.5 / 0.618 / 0.705
         z50 = swing_high - (rng * 0.50)
         z618 = swing_high - (rng * 0.618)
         z705 = swing_high - (rng * 0.705)
@@ -1179,20 +1183,20 @@ class TradingRunner:
         short_zone_mid = swing_low + (rng * 0.618)
         short_zone_hi = swing_low + (rng * 0.705)
 
-        in_long_zone = long_zone_lo <= last <= long_zone_hi
-        in_short_zone = min(short_zone_lo, short_zone_mid, short_zone_hi) <= last <= max(short_zone_lo, short_zone_mid, short_zone_hi)
+        # allow near-zone tolerance for faster entries
+        tol = max(rng * 0.15, last * 0.00025)
+        in_long_zone = (long_zone_lo - tol) <= last <= (long_zone_hi + tol)
+        in_short_zone = (min(short_zone_lo, short_zone_mid, short_zone_hi) - tol) <= last <= (max(short_zone_lo, short_zone_mid, short_zone_hi) + tol)
 
-        # Reversal confirmation (simple engulf/pin proxy) on 15m
-        prev = c15[-2]
-        cur = c15[-1]
-        bull_rev = (cur["close"] > cur["open"] and cur["close"] >= prev["high"]) or ((cur["high"] - cur["close"]) <= (cur["close"] - cur["open"]))
-        bear_rev = (cur["close"] < cur["open"] and cur["close"] <= prev["low"]) or ((cur["close"] - cur["low"]) <= (cur["open"] - cur["close"]))
+        # quick confirmation on 1m/5m
+        bull_conf = close1[-1] > max(close1[-4:-1]) or close5[-1] > close5[-2]
+        bear_conf = close1[-1] < min(close1[-4:-1]) or close5[-1] < close5[-2]
 
-        if up_trend and in_long_zone and bull_rev:
-            return "buy", 0.66, {"ema200_1h": ema200_1h, "fib_zone": [long_zone_lo, long_zone_hi]}
-        if down_trend and in_short_zone and bear_rev:
-            return "sell", 0.66, {"ema200_1h": ema200_1h, "fib_zone": [short_zone_lo, short_zone_hi]}
-        return "hold", 0.0, {"ema200_1h": ema200_1h}
+        if up_trend and in_long_zone and bull_conf:
+            return "buy", 0.63, {"ema200_15": ema200_15, "fib_zone": [long_zone_lo, long_zone_hi], "fast": True}
+        if down_trend and in_short_zone and bear_conf:
+            return "sell", 0.63, {"ema200_15": ema200_15, "fib_zone": [short_zone_lo, short_zone_hi], "fast": True}
+        return "hold", 0.0, {"ema200_15": ema200_15, "fast": True}
 
     def _sr_level_from_candles(self, candles: list[dict]) -> tuple[float, float]:
         if not candles:
