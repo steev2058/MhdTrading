@@ -1324,10 +1324,26 @@ class TradingRunner:
         sup_touches = st1 + st5 + st15
         res_touches = rt1 + rt5 + rt15
 
+        # Role-reversal logic (user request):
+        # resistance -> support after break + retest + rejection, and vice versa.
+        close5 = [float(c["close"]) for c in c5]
+        broke_up = close5[-2] > resistance and close5[-3] <= resistance
+        broke_dn = close5[-2] < support and close5[-3] >= support
+        retest_res_as_sup = abs(last - resistance) <= max(span * 0.06, last * 0.00045)
+        retest_sup_as_res = abs(last - support) <= max(span * 0.06, last * 0.00045)
+
+        # base SR entries (multi-touch + rejection)
         if near_sup and bull_reject and sup_touches >= 6:  # approx >=2 touches per TF aggregate
             return "buy", 0.64, {"support": support, "touches": sup_touches, "tf": "1m/5m/15m"}
         if near_res and bear_reject and res_touches >= 6:
             return "sell", 0.64, {"resistance": resistance, "touches": res_touches, "tf": "1m/5m/15m"}
+
+        # flipped levels entries
+        if broke_up and retest_res_as_sup and bull_reject:
+            return "buy", 0.66, {"flip": "res_to_sup", "level": resistance, "tf": "5m_retest"}
+        if broke_dn and retest_sup_as_res and bear_reject:
+            return "sell", 0.66, {"flip": "sup_to_res", "level": support, "tf": "5m_retest"}
+
         return "hold", 0.0, {"support": support, "resistance": resistance, "sup_touches": sup_touches, "res_touches": res_touches}
 
     def _smc_signal(self, symbol: str) -> tuple[str, float, dict]:
