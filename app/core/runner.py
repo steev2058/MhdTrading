@@ -188,9 +188,8 @@ class TradingRunner:
         except Exception:
             bridge_on = False
         strategies_on = "ON" if self.auto_enabled else "OFF"
-        bridge_txt = "متصل" if bridge_on else "غير متصل"
         return (
-            f"paused={self.paused} | bridge={bridge_txt} | "
+            f"paused={self.paused} | "
             f"strategies={strategies_on} | risk_mode={self.risk_mode} | symbol={primary_symbol}"
         )
 
