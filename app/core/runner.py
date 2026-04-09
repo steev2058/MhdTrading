@@ -1324,6 +1324,24 @@ class TradingRunner:
         sup_touches = st1 + st5 + st15
         res_touches = rt1 + rt5 + rt15
 
+        # Fixed zone-first behavior (user preference): adhere to known SR zones.
+        fixed_zones = {
+            "XAUUSD.m": {
+                "buy": [(4699.0, 4702.0), (4708.0, 4710.0)],
+                "sell": [(4726.0, 4731.0), (4736.0, 4741.0)],
+            }
+        }
+        z = fixed_zones.get(symbol)
+        if z:
+            in_buy_zone = any(lo <= last <= hi for (lo, hi) in z.get("buy", []))
+            in_sell_zone = any(lo <= last <= hi for (lo, hi) in z.get("sell", []))
+            mom_up = float(c1[-1]["close"]) > float(c1[-2]["close"])
+            mom_dn = float(c1[-1]["close"]) < float(c1[-2]["close"])
+            if in_buy_zone and (bull_reject or mom_up):
+                return "buy", 0.67, {"mode": "fixed_zone", "zones": z}
+            if in_sell_zone and (bear_reject or mom_dn):
+                return "sell", 0.67, {"mode": "fixed_zone", "zones": z}
+
         # Role-reversal logic (user request):
         # resistance -> support after break + retest + rejection, and vice versa.
         close5 = [float(c["close"]) for c in c5]
