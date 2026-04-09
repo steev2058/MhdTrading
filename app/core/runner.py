@@ -273,14 +273,31 @@ class TradingRunner:
 
     def _auto_on(self) -> str:
         self.auto_enabled = True
-        self.ict_only_mode_enabled = True
-        self.smc_mode_enabled = False
-        self.kahell_mode_enabled = False
-        self.hybrid_mode_enabled = False
-        self.hart_hot_mode_enabled = False
-        self.ict_mode = "off"
-        self.audit.log("auto_on", {"strategy": "ict_only", "lot_min": self.risk.min_lot, "lot_max": self.risk.max_lot})
-        return f"✅ تشغيل البوت | strategy=ICT فقط | lot={self.risk.min_lot:.2f}"
+
+        # Preserve the last selected strategy button (ICT / sup&res / others).
+        if not any([
+            bool(self.ict_only_mode_enabled),
+            bool(self.supres_mode_enabled),
+            bool(self.smc_mode_enabled),
+            bool(self.hart_hot_mode_enabled),
+            bool(self.kahell_mode_enabled),
+            bool(self.hybrid_mode_enabled),
+        ]):
+            # default fallback if user did not select a strategy explicitly
+            self.ict_only_mode_enabled = True
+            self.ict_mode = "off"
+
+        strategy = (
+            "ICT" if self.ict_only_mode_enabled else
+            "SUP&RES" if self.supres_mode_enabled else
+            "SMC" if self.smc_mode_enabled else
+            "HART_HOT" if self.hart_hot_mode_enabled else
+            "KAHELL" if self.kahell_mode_enabled else
+            "HYBRID" if self.hybrid_mode_enabled else
+            "UNKNOWN"
+        )
+        self.audit.log("auto_on", {"strategy": strategy, "lot_min": self.risk.min_lot, "lot_max": self.risk.max_lot})
+        return f"✅ تشغيل البوت | strategy={strategy} | lot={self.risk.min_lot:.2f}"
 
     def _ict_on(self) -> str:
         self.auto_enabled = True
