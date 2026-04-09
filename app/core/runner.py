@@ -1360,6 +1360,20 @@ class TradingRunner:
         retest_res_as_sup = abs(last - resistance) <= max(span * 0.06, last * 0.00045)
         retest_sup_as_res = abs(last - support) <= max(span * 0.06, last * 0.00045)
 
+        # Aggressive entry near SR (user request): first valid confirmation/pause enters quickly.
+        c1_last = c1[-1]
+        c1_prev = c1[-2]
+        body_now = abs(float(c1_last["close"]) - float(c1_last["open"]))
+        body_prev = abs(float(c1_prev["close"]) - float(c1_prev["open"]))
+        pause_now = body_now <= max(last * 0.00015, 0.03)
+        quick_bull = (bull_reject or (float(c1_last["close"]) > float(c1_prev["close"]) and pause_now))
+        quick_bear = (bear_reject or (float(c1_last["close"]) < float(c1_prev["close"]) and pause_now))
+
+        if near_sup and quick_bull:
+            return "buy", 0.65, {"mode": "aggressive_sr", "support": support, "tf": "1m/5m/15m"}
+        if near_res and quick_bear:
+            return "sell", 0.65, {"mode": "aggressive_sr", "resistance": resistance, "tf": "1m/5m/15m"}
+
         # base SR entries (multi-touch + rejection)
         if near_sup and bull_reject and sup_touches >= 6:  # approx >=2 touches per TF aggregate
             return "buy", 0.64, {"support": support, "touches": sup_touches, "tf": "1m/5m/15m"}
