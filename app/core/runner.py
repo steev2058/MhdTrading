@@ -1324,29 +1324,13 @@ class TradingRunner:
         sup_touches = st1 + st5 + st15
         res_touches = rt1 + rt5 + rt15
 
-        # Fixed zone-first behavior (user preference): adhere to known SR zones.
-        fixed_zones = {
-            "XAUUSD.m": {
-                "buy": [(4699.0, 4702.0), (4708.0, 4710.0)],
-                "sell": [(4726.0, 4731.0), (4736.0, 4741.0)],
-            }
-        }
-        z = fixed_zones.get(symbol)
-        if z:
-            in_buy_zone = any(lo <= last <= hi for (lo, hi) in z.get("buy", []))
-            in_sell_zone = any(lo <= last <= hi for (lo, hi) in z.get("sell", []))
-            mom_up = float(c1[-1]["close"]) > float(c1[-2]["close"])
-            mom_dn = float(c1[-1]["close"]) < float(c1[-2]["close"])
-            if in_buy_zone and (bull_reject or mom_up):
-                return "buy", 0.67, {"mode": "fixed_zone", "zones": z}
-            if in_sell_zone and (bear_reject or mom_dn):
-                return "sell", 0.67, {"mode": "fixed_zone", "zones": z}
-
         # Role-reversal logic (user request):
-        # resistance -> support after break + retest + rejection, and vice versa.
+        # only after break + hold + retest + rejection.
         close5 = [float(c["close"]) for c in c5]
-        broke_up = close5[-2] > resistance and close5[-3] <= resistance
-        broke_dn = close5[-2] < support and close5[-3] >= support
+        broke_up = close5[-3] <= resistance and close5[-2] > resistance
+        broke_dn = close5[-3] >= support and close5[-2] < support
+        held_up = close5[-2] > resistance and close5[-1] > resistance
+        held_dn = close5[-2] < support and close5[-1] < support
         retest_res_as_sup = abs(last - resistance) <= max(span * 0.06, last * 0.00045)
         retest_sup_as_res = abs(last - support) <= max(span * 0.06, last * 0.00045)
 
@@ -1357,10 +1341,10 @@ class TradingRunner:
             return "sell", 0.64, {"resistance": resistance, "touches": res_touches, "tf": "1m/5m/15m"}
 
         # flipped levels entries
-        if broke_up and retest_res_as_sup and bull_reject:
-            return "buy", 0.66, {"flip": "res_to_sup", "level": resistance, "tf": "5m_retest"}
-        if broke_dn and retest_sup_as_res and bear_reject:
-            return "sell", 0.66, {"flip": "sup_to_res", "level": support, "tf": "5m_retest"}
+        if broke_up and held_up and retest_res_as_sup and bull_reject:
+            return "buy", 0.66, {"flip": "res_to_sup", "level": resistance, "tf": "5m_break_hold_retest"}
+        if broke_dn and held_dn and retest_sup_as_res and bear_reject:
+            return "sell", 0.66, {"flip": "sup_to_res", "level": support, "tf": "5m_break_hold_retest"}
 
         return "hold", 0.0, {"support": support, "resistance": resistance, "sup_touches": sup_touches, "res_touches": res_touches}
 
