@@ -1364,10 +1364,18 @@ class TradingRunner:
         c1_last = c1[-1]
         c1_prev = c1[-2]
         body_now = abs(float(c1_last["close"]) - float(c1_last["open"]))
-        body_prev = abs(float(c1_prev["close"]) - float(c1_prev["open"]))
         pause_now = body_now <= max(last * 0.00015, 0.03)
         quick_bull = (bull_reject or (float(c1_last["close"]) > float(c1_prev["close"]) and pause_now))
         quick_bear = (bear_reject or (float(c1_last["close"]) < float(c1_prev["close"]) and pause_now))
+
+        # Hard XAU zones (operator-defined) to avoid missed entries.
+        if symbol == "XAUUSD.m":
+            in_hard_sell = (4726.0 <= last <= 4742.8)
+            in_hard_buy = (4698.5 <= last <= 4710.5)
+            if in_hard_sell and (quick_bear or pause_now):
+                return "sell", 0.68, {"mode": "hard_zone", "zone": "sell_4726_4742"}
+            if in_hard_buy and (quick_bull or pause_now):
+                return "buy", 0.68, {"mode": "hard_zone", "zone": "buy_4699_4710"}
 
         if near_sup and quick_bull:
             return "buy", 0.65, {"mode": "aggressive_sr", "support": support, "tf": "1m/5m/15m"}
