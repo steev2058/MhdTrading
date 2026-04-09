@@ -1395,17 +1395,19 @@ class TradingRunner:
             return "hold", 0.0, {"reason": "insufficient_data"}
 
         c1 = self._build_candles_from_prices(series, chunk=1)
+        c3 = self._build_candles_from_prices(series, chunk=3)
         c5 = self._build_candles_from_prices(series, chunk=5)
         c15 = self._build_candles_from_prices(series, chunk=15)
-        if len(c1) < 20 or len(c5) < 20 or len(c15) < 14:
+        if len(c1) < 20 or len(c3) < 16 or len(c5) < 20 or len(c15) < 14:
             return "hold", 0.0, {"reason": "insufficient_tf_data"}
 
         close1 = [float(c["close"]) for c in c1]
+        close3 = [float(c["close"]) for c in c3]
         close5 = [float(c["close"]) for c in c5]
 
-        # Structure break on 5m
-        bos_up = close5[-1] > max(close5[-6:-1])
-        bos_dn = close5[-1] < min(close5[-6:-1])
+        # Faster-but-safer structure break: 5m or confirmed 3m push
+        bos_up = (close5[-1] > max(close5[-6:-1])) or (close3[-1] > max(close3[-5:-1]) and close1[-1] > close1[-2])
+        bos_dn = (close5[-1] < min(close5[-6:-1])) or (close3[-1] < min(close3[-5:-1]) and close1[-1] < close1[-2])
 
         # Liquidity sweep on 1m (take last equal highs/lows approximation)
         h1 = max(c["high"] for c in c1[-12:-1])
@@ -1425,21 +1427,13 @@ class TradingRunner:
         buy_score = int(bos_up) + int(liq_buy) + int(fvg_up) + int(bull_ob_ok)
         sell_score = int(bos_dn) + int(liq_sell) + int(fvg_dn) + int(bear_ob_ok)
 
-        # Looser SMC trigger for faster fills
-        if buy_score >= 1 and buy_score > sell_score:
-            return "buy", 0.58 + (buy_score - 1) * 0.05, {"buy_score": buy_score, "sell_score": sell_score, "fast": True}
-        if sell_score >= 1 and sell_score > buy_score:
-            return "sell", 0.58 + (sell_score - 1) * 0.05, {"buy_score": buy_score, "sell_score": sell_score, "fast": True}
+        # Balanced trigger: still fast, but safer than pure fallback entries.
+        if buy_score >= 2 and buy_score > sell_score:
+            return "buy", 0.60 + (buy_score - 2) * 0.05, {"buy_score": buy_score, "sell_score": sell_score, "profile": "fast_safe"}
+        if sell_score >= 2 and sell_score > buy_score:
+            return "sell", 0.60 + (sell_score - 2) * 0.05, {"buy_score": buy_score, "sell_score": sell_score, "profile": "fast_safe"}
 
-        # Fallback: 5m trend bias so bot doesn't stall too long without entries
-        ema21 = self._ema(close5, 21)
-        ema50 = self._ema(close5, 50)
-        if close5[-1] > ema21 > ema50:
-            return "buy", 0.55, {"buy_score": buy_score, "sell_score": sell_score, "fallback": "trend5m"}
-        if close5[-1] < ema21 < ema50:
-            return "sell", 0.55, {"buy_score": buy_score, "sell_score": sell_score, "fallback": "trend5m"}
-
-        return "hold", 0.0, {"buy_score": buy_score, "sell_score": sell_score}
+        return "hold", 0.0, {"buy_score": buy_score, "sell_score": sell_score, "profile": "fast_safe"}
 
     def _sr_level_from_candles(self, candles: list[dict]) -> tuple[float, float]:
         if not candles:
