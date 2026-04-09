@@ -52,7 +52,7 @@ class TelegramController:
             "• /set_mode conservative|balanced|aggressive\n"
             "• /set_slusd 2.0   (SL$ per 0.01 lot)\n"
             "• أزرار 0.01 / 0.02 / 0.03 لضبط lot+SL/TP مباشرة\n"
-            "• RR ثابت دائمًا 1:3\n"
+            "• RR ثابت دائمًا 1:2\n"
             "• /strict_point_value on|off\n"
             "• /recovery_preset  • /attack_preset  • /gold_preset\n"
             "• /close_all CONFIRM\n\n"
@@ -152,7 +152,7 @@ class TelegramController:
             context.user_data["awaiting_value"] = "slusd"
             return await update.message.reply_text("ابعث قيمة SL بالدولار لكل 0.01 لوت.\nمثال: 2")
         if txt == '🎚️ تعديل RR':
-            return await update.message.reply_text("ℹ️ RR ثابت دائمًا على 1:3")
+            return await update.message.reply_text("ℹ️ RR ثابت دائمًا على 1:2")
         if txt in {'0.01', '🧯 Recovery'}:
             return await self.cmd_recovery_preset(update, context)
         if txt in {'0.02', '🚀 Attack'}:

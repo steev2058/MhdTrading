@@ -311,7 +311,7 @@ class TradingRunner:
         self.strict_point_value_validation = False
         self.require_protected_execution = True
         # Keep last selected lot/risk profile (0.01/0.02/0.03) as-is.
-        self.risk.rr_ratio = 3.0
+        self.risk.rr_ratio = 2.0
         self.audit.log("ict_on", {"mode": "classic", "lot_min": self.risk.min_lot, "lot_max": self.risk.max_lot, "sl_per_001": self.risk.usd_stop_per_0_01_lot})
         return f"✅ ICT ON (Classic) | using profile lot={self.risk.min_lot:.2f}"
 
@@ -322,7 +322,7 @@ class TradingRunner:
         self.strict_point_value_validation = False
         self.require_protected_execution = True
         # Keep last selected lot/risk profile (0.01/0.02/0.03) as-is.
-        self.risk.rr_ratio = 3.0
+        self.risk.rr_ratio = 2.0
         self.audit.log("ict_on", {"mode": "pro", "lot_min": self.risk.min_lot, "lot_max": self.risk.max_lot, "sl_per_001": self.risk.usd_stop_per_0_01_lot})
         return f"✅ ICT PRO ON | using profile lot={self.risk.min_lot:.2f}"
 
@@ -351,7 +351,7 @@ class TradingRunner:
     def _scalp_off(self) -> str:
         self.scalping_mode_enabled = False
         self.risk.scalping_mode = False
-        self.risk.rr_ratio = 3.0
+        self.risk.rr_ratio = 2.0
         self.risk.usd_stop_per_0_01_lot = float(settings.usd_stop_per_0_01_lot)
         self.audit.log("scalp_off", {})
         return "🛑 OFF SCALPING"
@@ -555,9 +555,9 @@ class TradingRunner:
         return f"✅ risk mode set to {m}"
 
     def _set_rr(self, rr_value: str) -> str:
-        self.risk.rr_ratio = 3.0
+        self.risk.rr_ratio = 2.0
         self.audit.log("set_rr_blocked", {"requested": rr_value, "forced_rr_ratio": 3.0})
-        return "ℹ️ RR ثابت دائمًا على 1:3"
+        return "ℹ️ RR ثابت دائمًا على 1:2"
 
     def _set_slusd(self, usd_value: str) -> str:
         try:
@@ -637,14 +637,14 @@ class TradingRunner:
         return "🛡️ Safe preset applied: balanced | strict ON | protected ON | symbols=XAUUSD.m,XAGUSD.m"
 
     def _recovery_preset(self) -> str:
-        # 0.01 mode: fixed lot with SL/TP mapping 5/15 (RR 1:3)
+        # 0.01 mode: fixed lot with SL/TP mapping 5/10 (RR 1:2)
         self.risk_mode = "conservative"
         self.strict_point_value_validation = False
         self.require_protected_execution = True
         self.risk.min_lot = 0.01
         self.risk.max_lot = 0.01
         self.risk.usd_stop_per_0_01_lot = 5.0
-        self.risk.rr_ratio = 3.0
+        self.risk.rr_ratio = 2.0
         if "scalper" in self.strategy_enabled:
             self.strategy_enabled["scalper"] = True
         self.audit.log("recovery_preset", {
@@ -657,17 +657,17 @@ class TradingRunner:
             "rr_ratio": self.risk.rr_ratio,
             "scalper": self.strategy_enabled.get("scalper"),
         })
-        return "✅ وضع 0.01 مفعل | lot=0.01 | SL$5 | TP$15 | RR 1:3"
+        return "✅ وضع 0.01 مفعل | lot=0.01 | SL$5 | TP$10 | RR 1:2"
 
     def _attack_preset(self) -> str:
-        # 0.02 mode: fixed lot with SL/TP mapping 10/30 (RR 1:3)
+        # 0.02 mode: fixed lot with SL/TP mapping 10/20 (RR 1:2)
         self.risk_mode = "aggressive"
         self.strict_point_value_validation = False
         self.require_protected_execution = True
         self.risk.min_lot = 0.02
         self.risk.max_lot = 0.02
         self.risk.usd_stop_per_0_01_lot = 5.0
-        self.risk.rr_ratio = 3.0
+        self.risk.rr_ratio = 2.0
         if "scalper" in self.strategy_enabled:
             self.strategy_enabled["scalper"] = True
         self.audit.log("attack_preset", {
@@ -680,17 +680,17 @@ class TradingRunner:
             "rr_ratio": self.risk.rr_ratio,
             "scalper": self.strategy_enabled.get("scalper"),
         })
-        return "✅ وضع 0.02 مفعل | lot=0.02 | SL$10 | TP$30 | RR 1:3"
+        return "✅ وضع 0.02 مفعل | lot=0.02 | SL$10 | TP$20 | RR 1:2"
 
     def _preset_003(self) -> str:
-        # 0.03 mode: fixed lot with SL/TP mapping 15/45 (RR 1:3)
+        # 0.03 mode: fixed lot with SL/TP mapping 15/30 (RR 1:2)
         self.risk_mode = "aggressive"
         self.strict_point_value_validation = False
         self.require_protected_execution = True
         self.risk.min_lot = 0.03
         self.risk.max_lot = 0.03
         self.risk.usd_stop_per_0_01_lot = 5.0
-        self.risk.rr_ratio = 3.0
+        self.risk.rr_ratio = 2.0
         if "scalper" in self.strategy_enabled:
             self.strategy_enabled["scalper"] = True
         self.audit.log("preset_003", {
@@ -703,7 +703,7 @@ class TradingRunner:
             "rr_ratio": self.risk.rr_ratio,
             "scalper": self.strategy_enabled.get("scalper"),
         })
-        return "✅ وضع 0.03 مفعل | lot=0.03 | SL$15 | TP$45 | RR 1:3"
+        return "✅ وضع 0.03 مفعل | lot=0.03 | SL$15 | TP$30 | RR 1:2"
 
     def _gold_preset(self) -> str:
         self.watch_symbols = ["XAUUSD.m"]
@@ -711,7 +711,7 @@ class TradingRunner:
         self.strict_point_value_validation = False
         self.require_protected_execution = True
         self.risk.usd_stop_per_0_01_lot = 2.0
-        self.risk.rr_ratio = 3.0
+        self.risk.rr_ratio = 2.0
 
         # Gold-focused strategy mix
         wanted_on = {"smc_ict", "london_ny_session", "sr_fvg", "ict_signal", "scalper"}
@@ -727,7 +727,7 @@ class TradingRunner:
             "rr_ratio": self.risk.rr_ratio,
             "strategy_enabled": self.strategy_enabled,
         })
-        return "🥇 Gold preset applied: XAUUSD.m | conservative | SL$2 | RR 1:3 | strict ON | scalper ON"
+        return "🥇 Gold preset applied: XAUUSD.m | conservative | SL$2 | RR 1:2 | strict ON | scalper ON"
 
     def _turbo_preset(self) -> str:
         # Experimental faster profile for small account throughput.
@@ -740,7 +740,7 @@ class TradingRunner:
         self.risk.min_lot = 0.01
         self.risk.max_lot = 0.01
         self.risk.usd_stop_per_0_01_lot = 5.0
-        self.risk.rr_ratio = 3.0
+        self.risk.rr_ratio = 2.0
         self.audit.log("turbo_preset", {
             "watch_symbols": self.watch_symbols,
             "auto_enabled": self.auto_enabled,
@@ -763,14 +763,14 @@ class TradingRunner:
         self.risk.min_lot = 0.01
         self.risk.max_lot = 0.01
         self.risk.usd_stop_per_0_01_lot = 5.0
-        self.risk.rr_ratio = 3.0
+        self.risk.rr_ratio = 2.0
         self.audit.log("kahell_preset", {
             "watch_symbols": self.watch_symbols,
             "auto_enabled": self.auto_enabled,
             "lot": self.risk.min_lot,
             "rr": self.risk.rr_ratio,
         })
-        return "🧠 Kahell Edge ON | trend+breakout style | symbols=XAUUSD,EURUSD,BTCUSD | lot=0.01 | RR 1:3"
+        return "🧠 Kahell Edge ON | trend+breakout style | symbols=XAUUSD,EURUSD,BTCUSD | lot=0.01 | RR 1:2"
 
     def _hybrid_preset(self) -> str:
         # Blend fast EMA/RSI/ATR and Kahell breakout conditions.
@@ -786,7 +786,7 @@ class TradingRunner:
         self.risk.min_lot = 0.01
         self.risk.max_lot = 0.01
         self.risk.usd_stop_per_0_01_lot = 5.0
-        self.risk.rr_ratio = 3.0
+        self.risk.rr_ratio = 2.0
         self.audit.log("hybrid_preset", {"watch_symbols": self.watch_symbols, "lot": self.risk.min_lot})
         return "⚡ Hybrid Mode ON | blend fast+breakout | XAUUSD,EURUSD,BTCUSD | lot=0.01"
 
@@ -800,9 +800,9 @@ class TradingRunner:
         self.scalping_mode_enabled = False
         self.strict_point_value_validation = False
         self.require_protected_execution = True
-        self.risk.rr_ratio = 3.0  # keep 1:3
+        self.risk.rr_ratio = 2.0  # keep 1:2
         self.audit.log("hart_hot_preset", {"watch_symbols": self.watch_symbols, "lot_min": self.risk.min_lot, "lot_max": self.risk.max_lot})
-        return f"🔥 hart hot ON | EMA200+Fibo pullback | RR 1:3 | using lot={self.risk.min_lot:.2f}"
+        return f"🔥 hart hot ON | EMA200+Fibo pullback | RR 1:2 | using lot={self.risk.min_lot:.2f}"
 
     def _smc_preset(self) -> str:
         # SMC medium-scalp mode
@@ -816,9 +816,9 @@ class TradingRunner:
         self.scalping_mode_enabled = False
         self.strict_point_value_validation = False
         self.require_protected_execution = True
-        self.risk.rr_ratio = 3.0
+        self.risk.rr_ratio = 2.0
         self.audit.log("smc_preset", {"watch_symbols": self.watch_symbols, "lot_min": self.risk.min_lot, "lot_max": self.risk.max_lot})
-        return f"🧠 SMC ON | medium-scalp style | RR 1:3 | using lot={self.risk.min_lot:.2f}"
+        return f"🧠 SMC ON | medium-scalp style | RR 1:2 | using lot={self.risk.min_lot:.2f}"
 
     def _supres_preset(self) -> str:
         self.supres_mode_enabled = True
@@ -831,9 +831,9 @@ class TradingRunner:
         self.scalping_mode_enabled = False
         self.strict_point_value_validation = False
         self.require_protected_execution = True
-        self.risk.rr_ratio = 3.0
+        self.risk.rr_ratio = 2.0
         self.audit.log("supres_preset", {"watch_symbols": self.watch_symbols, "lot_min": self.risk.min_lot, "lot_max": self.risk.max_lot})
-        return f"📍 sup&res ON | M1/M5/M15 scalp | RR 1:3 | using lot={self.risk.min_lot:.2f}"
+        return f"📍 sup&res ON | M1/M5/M15 scalp | RR 1:2 | using lot={self.risk.min_lot:.2f}"
 
     def _pause(self):
         self.paused = True
@@ -1035,7 +1035,7 @@ class TradingRunner:
                     continue
 
             # ICT intraday take (between swing and scalping):
-            # close earlier than full 1:3 TP, but slower than pure scalping.
+            # close earlier than full 1:2 TP, but slower than pure scalping.
             st_name = str(ctx.get("strategy", "") or "")
             if (not bool(ctx.get("is_scalp", False))) and st_name in {"ict_concepts", "ict_pro"}:
                 risk_usd = float(ctx.get("risk_usd", 0.0) or 0.0)
