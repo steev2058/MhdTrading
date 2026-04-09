@@ -1048,10 +1048,37 @@ class TradingRunner:
                         continue
 
 
-            # Staged profit lock (user request):
-            # +$7 -> SL +$1, +$10 -> SL +$3, +$12 -> SL +$5
+            # Staged profit lock (user request): per lot profile.
             stage = int(ctx.get("profit_lock_stage", 0) or 0)
-            targets = [(1, 7.0, 1.0), (2, 10.0, 3.0), (3, 12.0, 5.0)]
+            vol_for_lock = float(ctx.get("volume", 0.01) or 0.01)
+            if abs(vol_for_lock - 0.01) <= 0.001:
+                # 0.01 lot
+                targets = [
+                    (1, 5.0, 1.0),
+                    (2, 8.0, 6.0),
+                ]
+            elif abs(vol_for_lock - 0.02) <= 0.001:
+                # 0.02 lot
+                targets = [
+                    (1, 8.0, 4.0),
+                    (2, 12.0, 8.0),
+                    (3, 15.0, 12.0),
+                    (4, 18.0, 16.0),
+                ]
+            elif abs(vol_for_lock - 0.03) <= 0.001:
+                # 0.03 lot
+                targets = [
+                    (1, 6.0, 1.0),
+                    (2, 9.0, 3.0),
+                    (3, 13.0, 9.0),
+                    (4, 18.0, 14.0),
+                    (5, 22.0, 18.0),
+                    (6, 26.0, 22.0),
+                ]
+            else:
+                # fallback profile
+                targets = [(1, 7.0, 1.0), (2, 10.0, 3.0), (3, 12.0, 5.0)]
+
             next_target = None
             for stg, trigger_usd, lock_usd in targets:
                 if stage < stg and profit >= trigger_usd:
