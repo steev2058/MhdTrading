@@ -1605,7 +1605,7 @@ class TradingRunner:
             return "الوضع ليس حي (Live)"
         if positions_count > 0:
             return f"يوجد صفقات مفتوحة حالياً ({positions_count})"
-        effective_cooldown = 0 if self.scalping_mode_enabled else settings.auto_cooldown_seconds
+        effective_cooldown = 0 if (self.scalping_mode_enabled or self.supres_mode_enabled) else settings.auto_cooldown_seconds
         if (now_ts - self.last_auto_ts) < effective_cooldown:
             left = int(effective_cooldown - (now_ts - self.last_auto_ts))
             return f"فترة التهدئة فعّالة (متبقي {left} ثانية)"
@@ -1820,6 +1820,8 @@ class TradingRunner:
                             traded = False
                             chosen_market = market
                             effective_cooldown = 2 if self.scalping_mode_enabled else settings.auto_cooldown_seconds
+                            if self.supres_mode_enabled:
+                                effective_cooldown = 0
                             has_scalp_open = any(bool(self.open_trade_ctx.get(int(pp.get("ticket", 0) or 0), {}).get("is_scalp", False)) for pp in positions)
                             has_normal_open = any(not bool(self.open_trade_ctx.get(int(pp.get("ticket", 0) or 0), {}).get("is_scalp", False)) for pp in positions)
                             can_open_any = (now - self.last_auto_ts) >= effective_cooldown and (len(positions) == 0 or (self.auto_enabled and self.scalping_mode_enabled and len(positions) < 2))
