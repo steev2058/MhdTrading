@@ -1371,8 +1371,8 @@ class TradingRunner:
         # Hard XAU zones (operator-defined) to avoid missed entries.
         if symbol == "XAUUSD.m":
             # Updated strong zones (SR + ICT + SMC merged)
-            hard_sell_zones = [(4750.0, 4755.0), (4772.0, 4782.0)]
-            hard_buy_zones = [(4728.0, 4732.0), (4708.0, 4715.0)]
+            hard_sell_zones = [(4750.0, 4755.0), (4756.0, 4762.0), (4772.0, 4782.0)]
+            hard_buy_zones = [(4728.0, 4732.0), (4718.0, 4722.0), (4708.0, 4715.0)]
             in_hard_sell = any(lo <= last <= hi for (lo, hi) in hard_sell_zones)
             in_hard_buy = any(lo <= last <= hi for (lo, hi) in hard_buy_zones)
             if in_hard_sell and (quick_bear or pause_now):
