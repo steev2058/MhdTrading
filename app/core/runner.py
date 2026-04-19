@@ -55,6 +55,7 @@ class TradingRunner:
         self.hart_hot_mode_enabled = False
         self.smc_mode_enabled = False
         self.supres_mode_enabled = False
+        self.snr_mode_enabled = False
         self.ict_only_mode_enabled = True
         self.scalping_block_until_ts = 0.0
         self.news_block_until_ts = 0.0
@@ -121,6 +122,7 @@ class TradingRunner:
                 "hart_hot_preset": self._hart_hot_preset,
                 "smc_preset": self._smc_preset,
                 "supres_preset": self._supres_preset,
+                "snr_preset": self._snr_preset,
                 "ict_preset": self._ict_on,
             },
         )
@@ -277,6 +279,7 @@ class TradingRunner:
         if not any([
             bool(self.ict_only_mode_enabled),
             bool(self.supres_mode_enabled),
+            bool(self.snr_mode_enabled),
             bool(self.smc_mode_enabled),
             bool(self.hart_hot_mode_enabled),
             bool(self.kahell_mode_enabled),
@@ -289,6 +292,7 @@ class TradingRunner:
         strategy = (
             "ICT" if self.ict_only_mode_enabled else
             "SUP&RES" if self.supres_mode_enabled else
+            "SNR" if self.snr_mode_enabled else
             "SMC" if self.smc_mode_enabled else
             "HART_HOT" if self.hart_hot_mode_enabled else
             "KAHELL" if self.kahell_mode_enabled else
@@ -302,6 +306,7 @@ class TradingRunner:
         self.auto_enabled = True
         self.ict_only_mode_enabled = True
         self.supres_mode_enabled = False
+        self.snr_mode_enabled = False
         self.smc_mode_enabled = False
         self.hart_hot_mode_enabled = False
         self.kahell_mode_enabled = False
@@ -332,6 +337,7 @@ class TradingRunner:
         self.ict_only_mode_enabled = False
         self.smc_mode_enabled = False
         self.supres_mode_enabled = False
+        self.snr_mode_enabled = False
         self.kahell_mode_enabled = False
         self.hybrid_mode_enabled = False
         self.hart_hot_mode_enabled = False
@@ -808,6 +814,7 @@ class TradingRunner:
         # SMC medium-scalp mode
         self.smc_mode_enabled = True
         self.supres_mode_enabled = False
+        self.snr_mode_enabled = False
         self.ict_only_mode_enabled = False
         self.hart_hot_mode_enabled = False
         self.kahell_mode_enabled = False
@@ -834,6 +841,23 @@ class TradingRunner:
         self.risk.rr_ratio = 2.0
         self.audit.log("supres_preset", {"watch_symbols": self.watch_symbols, "lot_min": self.risk.min_lot, "lot_max": self.risk.max_lot})
         return f"📍 sup&res ON | M1/M5/M15 scalp | RR 1:2 | using lot={self.risk.min_lot:.2f}"
+
+    def _snr_preset(self) -> str:
+        # SNR mode: SR trend + timeframe alignment + SMT + liquidity + Fibonacci confluence.
+        self.snr_mode_enabled = True
+        self.supres_mode_enabled = False
+        self.smc_mode_enabled = False
+        self.ict_only_mode_enabled = False
+        self.hart_hot_mode_enabled = False
+        self.kahell_mode_enabled = False
+        self.hybrid_mode_enabled = False
+        self.auto_enabled = True
+        self.scalping_mode_enabled = False
+        self.strict_point_value_validation = False
+        self.require_protected_execution = True
+        self.risk.rr_ratio = 2.0
+        self.audit.log("snr_preset", {"watch_symbols": self.watch_symbols, "lot_min": self.risk.min_lot, "lot_max": self.risk.max_lot})
+        return f"🧭 SNR ON | SR+TF+SMT+Liquidity+Fibo | RR 1:2 | lot={self.risk.min_lot:.2f}"
 
     def _pause(self):
         self.paused = True
@@ -1304,6 +1328,74 @@ class TradingRunner:
             return "sell", 0.63, {"ema200_15": ema200_15, "fib_zone": [short_zone_lo, short_zone_hi], "fast": True}
         return "hold", 0.0, {"ema200_15": ema200_15, "fast": True}
 
+    def _snr_signal(self, symbol: str) -> tuple[str, float, dict]:
+        series = list(self.price_history.get(symbol, []))
+        if len(series) < 200:
+            return "hold", 0.0, {"reason": "insufficient_data"}
+
+        c1 = self._build_candles_from_prices(series, chunk=1)
+        c5 = self._build_candles_from_prices(series, chunk=5)
+        c15 = self._build_candles_from_prices(series, chunk=15)
+        if len(c1) < 30 or len(c5) < 30 or len(c15) < 25:
+            return "hold", 0.0, {"reason": "insufficient_tf_data"}
+
+        close1 = [float(x["close"]) for x in c1]
+        close5 = [float(x["close"]) for x in c5]
+        close15 = [float(x["close"]) for x in c15]
+        last = float(close1[-1])
+
+        # 1) Direction by SR + trend
+        support = min(float(x["low"]) for x in c15[-20:])
+        resistance = max(float(x["high"]) for x in c15[-20:])
+        ema15 = self._ema(close15, 21)
+        trend_up = close15[-1] >= ema15
+        trend_dn = close15[-1] <= ema15
+
+        # 2) Timeframe alignment (M5 + M1)
+        tf_up = close5[-1] > close5[-2] and close1[-1] > close1[-2]
+        tf_dn = close5[-1] < close5[-2] and close1[-1] < close1[-2]
+
+        # 3) SMT proxy (XAU vs XAG divergence) for metals
+        smt_buy = False
+        smt_sell = False
+        if symbol in {"XAUUSD.m", "XAGUSD.m"}:
+            other = "XAGUSD.m" if symbol == "XAUUSD.m" else "XAUUSD.m"
+            other_series = list(self.price_history.get(other, []))
+            if len(other_series) >= 40:
+                o5 = self._build_candles_from_prices(other_series, chunk=5)
+                if len(o5) >= 12:
+                    this_break_low = close5[-1] < min(close5[-6:-1])
+                    this_break_high = close5[-1] > max(close5[-6:-1])
+                    other_no_low = float(o5[-1]["close"]) >= min(float(x["close"]) for x in o5[-6:-1])
+                    other_no_high = float(o5[-1]["close"]) <= max(float(x["close"]) for x in o5[-6:-1])
+                    smt_buy = this_break_low and other_no_low
+                    smt_sell = this_break_high and other_no_high
+
+        # 4) Liquidity sweep (M1)
+        liq_low = min(float(x["low"]) for x in c1[-12:-1])
+        liq_high = max(float(x["high"]) for x in c1[-12:-1])
+        sweep_buy = float(c1[-1]["low"]) <= liq_low and close1[-1] > liq_low
+        sweep_sell = float(c1[-1]["high"]) >= liq_high and close1[-1] < liq_high
+
+        # 5) Fibonacci retracement zone from recent 5m swing
+        sh = max(float(x["high"]) for x in c5[-18:])
+        sl = min(float(x["low"]) for x in c5[-18:])
+        rng = max(sh - sl, 1e-9)
+        fib50 = sh - rng * 0.50
+        fib618 = sh - rng * 0.618
+        fib705 = sh - rng * 0.705
+        fib_buy_zone = min(fib50, fib618, fib705) <= last <= max(fib50, fib618, fib705)
+        fib_sell_zone = (sl + rng * 0.50) <= last <= (sl + rng * 0.705)
+
+        buy_score = int(trend_up) + int(tf_up) + int(smt_buy) + int(sweep_buy) + int(fib_buy_zone)
+        sell_score = int(trend_dn) + int(tf_dn) + int(smt_sell) + int(sweep_sell) + int(fib_sell_zone)
+
+        if buy_score >= 3 and buy_score > sell_score and last >= support:
+            return "buy", 0.62 + (buy_score - 3) * 0.04, {"buy_score": buy_score, "sell_score": sell_score, "support": support, "resistance": resistance}
+        if sell_score >= 3 and sell_score > buy_score and last <= resistance:
+            return "sell", 0.62 + (sell_score - 3) * 0.04, {"buy_score": buy_score, "sell_score": sell_score, "support": support, "resistance": resistance}
+        return "hold", 0.0, {"buy_score": buy_score, "sell_score": sell_score, "support": support, "resistance": resistance}
+
     def _supres_signal(self, symbol: str) -> tuple[str, float, dict]:
         series = list(self.price_history.get(symbol, []))
         if len(series) < 120:
@@ -1618,6 +1710,8 @@ class TradingRunner:
             return "إشارة ICT غير مكتملة حالياً"
         if self.auto_enabled and self.supres_mode_enabled:
             return "إشارة SUP&RES غير مكتملة حالياً"
+        if self.auto_enabled and self.snr_mode_enabled:
+            return "إشارة SNR غير مكتملة حالياً"
         if self.auto_enabled and self.smc_mode_enabled:
             return "إشارة SMC غير مكتملة حالياً"
         if self.auto_enabled and (not self.scalping_mode_enabled):
@@ -1846,6 +1940,8 @@ class TradingRunner:
                                         sig_side, sig_conf, sig_meta = self._ict_concepts_signal(sym)
                                     elif self.supres_mode_enabled:
                                         sig_side, sig_conf, sig_meta = self._supres_signal(sym)
+                                    elif self.snr_mode_enabled:
+                                        sig_side, sig_conf, sig_meta = self._snr_signal(sym)
                                     elif self.smc_mode_enabled:
                                         sig_side, sig_conf, sig_meta = self._smc_signal(sym)
                                     elif self.hart_hot_mode_enabled:
@@ -1891,7 +1987,7 @@ class TradingRunner:
                                                         "last_profit": 0.0,
                                                         "is_scalp": False,
                                                     }
-                                                strategy_tag = "ICT" if (self.auto_enabled and self.ict_only_mode_enabled) else ("SUP&RES" if self.supres_mode_enabled else ("SMC" if self.smc_mode_enabled else ("HART_HOT" if self.hart_hot_mode_enabled else "EMA/RSI/ATR")))
+                                                strategy_tag = "ICT" if (self.auto_enabled and self.ict_only_mode_enabled) else ("SUP&RES" if self.supres_mode_enabled else ("SNR" if self.snr_mode_enabled else ("SMC" if self.smc_mode_enabled else ("HART_HOT" if self.hart_hot_mode_enabled else "EMA/RSI/ATR"))))
                                                 await self.notifier.send(f"✅ EXECUTED {sym} {intent.action} | {strategy_tag} | lot={intent.lot_size} | SL=${intent.stop_loss_usd:.2f} | TP=${intent.take_profit_usd:.2f} | ticket={res.get('ticket_id')}")
                                                 break
 
