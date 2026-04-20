@@ -1462,10 +1462,11 @@ class TradingRunner:
 
         # Dynamic zones only (auto-update with current market structure).
 
-        if near_sup and quick_bull:
-            return "buy", 0.65, {"mode": "aggressive_sr", "support": support, "tf": "1m/5m/15m"}
-        if near_res and quick_bear:
-            return "sell", 0.65, {"mode": "aggressive_sr", "resistance": resistance, "tf": "1m/5m/15m"}
+        # Ultra-aggressive first-touch mode (user request): enter on first touch.
+        if near_sup:
+            return "buy", 0.63, {"mode": "first_touch", "support": support, "tf": "1m/5m/15m"}
+        if near_res:
+            return "sell", 0.63, {"mode": "first_touch", "resistance": resistance, "tf": "1m/5m/15m"}
 
         # base SR entries (multi-touch + rejection)
         if near_sup and bull_reject and sup_touches >= 6:  # approx >=2 touches per TF aggregate
