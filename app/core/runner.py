@@ -1460,17 +1460,7 @@ class TradingRunner:
         quick_bull = (bull_reject or (float(c1_last["close"]) > float(c1_prev["close"]) and pause_now))
         quick_bear = (bear_reject or (float(c1_last["close"]) < float(c1_prev["close"]) and pause_now))
 
-        # Hard XAU zones (operator-defined) to avoid missed entries.
-        if symbol == "XAUUSD.m":
-            # Updated strong zones (SR + ICT + SMC merged)
-            hard_sell_zones = [(4750.0, 4755.0), (4756.0, 4762.0), (4772.0, 4782.0)]
-            hard_buy_zones = [(4728.0, 4732.0), (4718.0, 4722.0), (4708.0, 4715.0)]
-            in_hard_sell = any(lo <= last <= hi for (lo, hi) in hard_sell_zones)
-            in_hard_buy = any(lo <= last <= hi for (lo, hi) in hard_buy_zones)
-            if in_hard_sell and (quick_bear or pause_now):
-                return "sell", 0.69, {"mode": "hard_zone", "zone": "sell_4750_4755_or_4772_4782"}
-            if in_hard_buy and (quick_bull or pause_now):
-                return "buy", 0.69, {"mode": "hard_zone", "zone": "buy_4728_4732_or_4708_4715"}
+        # Dynamic zones only (auto-update with current market structure).
 
         if near_sup and quick_bull:
             return "buy", 0.65, {"mode": "aggressive_sr", "support": support, "tf": "1m/5m/15m"}
