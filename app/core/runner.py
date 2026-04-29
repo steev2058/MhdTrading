@@ -1360,9 +1360,9 @@ class TradingRunner:
         if len(c5) < 40 or len(c60) < 30:
             return "hold", 0.0, {"reason": "insufficient_tf_data"}
 
-        # Kill zones (Makkah time): London 10-13, NY 15-19
-        now_mecca = datetime.now(ZoneInfo("Asia/Riyadh"))
-        in_kz = (10 <= now_mecca.hour < 13) or (15 <= now_mecca.hour < 19)
+        # Kill zones (Syria time): London 10-13, NY 15-19
+        now_syria = datetime.now(ZoneInfo("Asia/Damascus"))
+        in_kz = (10 <= now_syria.hour < 13) or (15 <= now_syria.hour < 19)
         if not in_kz:
             return "hold", 0.0, {"reason": "outside_killzone"}
 
