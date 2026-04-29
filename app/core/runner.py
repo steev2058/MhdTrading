@@ -56,6 +56,7 @@ class TradingRunner:
         self.smc_mode_enabled = False
         self.supres_mode_enabled = False
         self.snr_mode_enabled = False
+        self.fire_mode_enabled = False
         self.ict_only_mode_enabled = True
         self.scalping_block_until_ts = 0.0
         self.news_block_until_ts = 0.0
@@ -123,6 +124,7 @@ class TradingRunner:
                 "smc_preset": self._smc_preset,
                 "supres_preset": self._supres_preset,
                 "snr_preset": self._snr_preset,
+                "fire_preset": self._fire_preset,
                 "ict_preset": self._ict_on,
             },
         )
@@ -280,6 +282,7 @@ class TradingRunner:
             bool(self.ict_only_mode_enabled),
             bool(self.supres_mode_enabled),
             bool(self.snr_mode_enabled),
+            bool(self.fire_mode_enabled),
             bool(self.smc_mode_enabled),
             bool(self.hart_hot_mode_enabled),
             bool(self.kahell_mode_enabled),
@@ -292,6 +295,7 @@ class TradingRunner:
         strategy = (
             "ICT" if self.ict_only_mode_enabled else
             "SUP&RES" if self.supres_mode_enabled else
+            "FIRE" if self.fire_mode_enabled else
             "SNR" if self.snr_mode_enabled else
             "SMC" if self.smc_mode_enabled else
             "HART_HOT" if self.hart_hot_mode_enabled else
@@ -307,6 +311,7 @@ class TradingRunner:
         self.ict_only_mode_enabled = True
         self.supres_mode_enabled = False
         self.snr_mode_enabled = False
+        self.fire_mode_enabled = False
         self.smc_mode_enabled = False
         self.hart_hot_mode_enabled = False
         self.kahell_mode_enabled = False
@@ -842,6 +847,23 @@ class TradingRunner:
         self.audit.log("supres_preset", {"watch_symbols": self.watch_symbols, "lot_min": self.risk.min_lot, "lot_max": self.risk.max_lot})
         return f"📍 sup&res ON | M1/M5/M15 scalp | RR 1:2 | using lot={self.risk.min_lot:.2f}"
 
+    def _fire_preset(self) -> str:
+        self.fire_mode_enabled = True
+        self.supres_mode_enabled = False
+        self.snr_mode_enabled = False
+        self.smc_mode_enabled = False
+        self.ict_only_mode_enabled = False
+        self.hart_hot_mode_enabled = False
+        self.kahell_mode_enabled = False
+        self.hybrid_mode_enabled = False
+        self.auto_enabled = True
+        self.scalping_mode_enabled = False
+        self.strict_point_value_validation = False
+        self.require_protected_execution = True
+        self.risk.rr_ratio = 2.0
+        self.audit.log("fire_preset", {"watch_symbols": self.watch_symbols, "lot_min": self.risk.min_lot, "lot_max": self.risk.max_lot})
+        return f"🔥 FIRE ON | H1 BOS+Fibo(0.62-0.79)+POI+M5 CHoCH/FVG | RR 1:2 | lot={self.risk.min_lot:.2f}"
+
     def _snr_preset(self) -> str:
         # SNR mode: SR trend + timeframe alignment + SMT + liquidity + Fibonacci confluence.
         self.snr_mode_enabled = True
@@ -1328,6 +1350,60 @@ class TradingRunner:
             return "sell", 0.63, {"ema200_15": ema200_15, "fib_zone": [short_zone_lo, short_zone_hi], "fast": True}
         return "hold", 0.0, {"ema200_15": ema200_15, "fast": True}
 
+    def _fire_signal(self, symbol: str) -> tuple[str, float, dict]:
+        series = list(self.price_history.get(symbol, []))
+        if len(series) < 320:
+            return "hold", 0.0, {"reason": "insufficient_data"}
+
+        c5 = self._build_candles_from_prices(series, chunk=5)
+        c60 = self._build_candles_from_prices(series, chunk=60)
+        if len(c5) < 40 or len(c60) < 30:
+            return "hold", 0.0, {"reason": "insufficient_tf_data"}
+
+        # Kill zones (Makkah time): London 10-13, NY 15-19
+        now_mecca = datetime.now(ZoneInfo("Asia/Riyadh"))
+        in_kz = (10 <= now_mecca.hour < 13) or (15 <= now_mecca.hour < 19)
+        if not in_kz:
+            return "hold", 0.0, {"reason": "outside_killzone"}
+
+        close5 = [float(x["close"]) for x in c5]
+        close60 = [float(x["close"]) for x in c60]
+        high60 = [float(x["high"]) for x in c60]
+        low60 = [float(x["low"]) for x in c60]
+        last = close5[-1]
+
+        # H1 BOS wave and fib zone
+        swing_low = min(low60[-20:])
+        swing_high = max(high60[-20:])
+        rng = max(swing_high - swing_low, 1e-9)
+        fib62 = swing_high - 0.62 * rng
+        fib79 = swing_high - 0.79 * rng
+        in_discount = min(fib62, fib79) <= last <= max(fib62, fib79)
+
+        # POI proxy: recent H1 FVG/OB below 0.618
+        h1_fvg_bull = (c60[-3]["high"] < c60[-1]["low"]) and (last <= fib62)
+        h1_ob_bull = any(float(x["close"]) < float(x["open"]) for x in c60[-8:]) and (last <= fib62)
+        poi_ok = h1_fvg_bull or h1_ob_bull
+
+        # M5 CHoCH + FVG confirmation
+        choch_up = close5[-1] > max(close5[-6:-1])
+        choch_dn = close5[-1] < min(close5[-6:-1])
+        fvg_up = c5[-3]["high"] < c5[-1]["low"]
+        fvg_dn = c5[-3]["low"] > c5[-1]["high"]
+
+        if in_discount and poi_ok and choch_up and fvg_up:
+            return "buy", 0.67, {"mode": "fire", "fib": [fib62, fib79], "kz": True}
+
+        # symmetrical sell when premium + bearish change
+        fib62u = swing_low + 0.62 * rng
+        fib79u = swing_low + 0.79 * rng
+        in_premium = min(fib62u, fib79u) <= last <= max(fib62u, fib79u)
+        poi_sell = any(float(x["close"]) > float(x["open"]) for x in c60[-8:]) and (last >= fib62u)
+        if in_premium and poi_sell and choch_dn and fvg_dn:
+            return "sell", 0.67, {"mode": "fire", "fib": [fib62u, fib79u], "kz": True}
+
+        return "hold", 0.0, {"mode": "fire", "kz": in_kz}
+
     def _snr_signal(self, symbol: str) -> tuple[str, float, dict]:
         series = list(self.price_history.get(symbol, []))
         if len(series) < 200:
@@ -1701,6 +1777,8 @@ class TradingRunner:
             return "إشارة ICT غير مكتملة حالياً"
         if self.auto_enabled and self.supres_mode_enabled:
             return "إشارة SUP&RES غير مكتملة حالياً"
+        if self.auto_enabled and self.fire_mode_enabled:
+            return "إشارة FIRE غير مكتملة حالياً"
         if self.auto_enabled and self.snr_mode_enabled:
             return "إشارة SNR غير مكتملة حالياً"
         if self.auto_enabled and self.smc_mode_enabled:
@@ -1931,6 +2009,8 @@ class TradingRunner:
                                         sig_side, sig_conf, sig_meta = self._ict_concepts_signal(sym)
                                     elif self.supres_mode_enabled:
                                         sig_side, sig_conf, sig_meta = self._supres_signal(sym)
+                                    elif self.fire_mode_enabled:
+                                        sig_side, sig_conf, sig_meta = self._fire_signal(sym)
                                     elif self.snr_mode_enabled:
                                         sig_side, sig_conf, sig_meta = self._snr_signal(sym)
                                     elif self.smc_mode_enabled:
@@ -1978,7 +2058,7 @@ class TradingRunner:
                                                         "last_profit": 0.0,
                                                         "is_scalp": False,
                                                     }
-                                                strategy_tag = "ICT" if (self.auto_enabled and self.ict_only_mode_enabled) else ("SUP&RES" if self.supres_mode_enabled else ("SNR" if self.snr_mode_enabled else ("SMC" if self.smc_mode_enabled else ("HART_HOT" if self.hart_hot_mode_enabled else "EMA/RSI/ATR"))))
+                                                strategy_tag = "ICT" if (self.auto_enabled and self.ict_only_mode_enabled) else ("SUP&RES" if self.supres_mode_enabled else ("FIRE" if self.fire_mode_enabled else ("SNR" if self.snr_mode_enabled else ("SMC" if self.smc_mode_enabled else ("HART_HOT" if self.hart_hot_mode_enabled else "EMA/RSI/ATR")))))
                                                 await self.notifier.send(f"✅ EXECUTED {sym} {intent.action} | {strategy_tag} | lot={intent.lot_size} | SL=${intent.stop_loss_usd:.2f} | TP=${intent.take_profit_usd:.2f} | ticket={res.get('ticket_id')}")
                                                 break
 
