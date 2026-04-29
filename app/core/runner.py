@@ -56,8 +56,8 @@ class TradingRunner:
         self.smc_mode_enabled = False
         self.supres_mode_enabled = False
         self.snr_mode_enabled = False
-        self.fire_mode_enabled = False
-        self.ict_only_mode_enabled = True
+        self.fire_mode_enabled = True
+        self.ict_only_mode_enabled = False
         self.scalping_block_until_ts = 0.0
         self.news_block_until_ts = 0.0
         self.scalp_symbol_block_until_ts = {}
@@ -277,32 +277,17 @@ class TradingRunner:
     def _auto_on(self) -> str:
         self.auto_enabled = True
 
-        # Preserve the last selected strategy button (ICT / sup&res / others).
-        if not any([
-            bool(self.ict_only_mode_enabled),
-            bool(self.supres_mode_enabled),
-            bool(self.snr_mode_enabled),
-            bool(self.fire_mode_enabled),
-            bool(self.smc_mode_enabled),
-            bool(self.hart_hot_mode_enabled),
-            bool(self.kahell_mode_enabled),
-            bool(self.hybrid_mode_enabled),
-        ]):
-            # default fallback if user did not select a strategy explicitly
-            self.ict_only_mode_enabled = True
-            self.ict_mode = "off"
+        # Force FIRE-only strategy (remove legacy strategy switching).
+        self.fire_mode_enabled = True
+        self.ict_only_mode_enabled = False
+        self.supres_mode_enabled = False
+        self.snr_mode_enabled = False
+        self.smc_mode_enabled = False
+        self.hart_hot_mode_enabled = False
+        self.kahell_mode_enabled = False
+        self.hybrid_mode_enabled = False
 
-        strategy = (
-            "ICT" if self.ict_only_mode_enabled else
-            "SUP&RES" if self.supres_mode_enabled else
-            "FIRE" if self.fire_mode_enabled else
-            "SNR" if self.snr_mode_enabled else
-            "SMC" if self.smc_mode_enabled else
-            "HART_HOT" if self.hart_hot_mode_enabled else
-            "KAHELL" if self.kahell_mode_enabled else
-            "HYBRID" if self.hybrid_mode_enabled else
-            "UNKNOWN"
-        )
+        strategy = "FIRE"
         self.audit.log("auto_on", {"strategy": strategy, "lot_min": self.risk.min_lot, "lot_max": self.risk.max_lot})
         return f"✅ تشغيل البوت | strategy={strategy} | lot={self.risk.min_lot:.2f}"
 
